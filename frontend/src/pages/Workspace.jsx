@@ -3,10 +3,12 @@ import { CircleCheck, Files, Moon, Sun, X } from 'lucide-react'
 import ChatPanel from '../components/ChatPanel'
 import DocumentSidebar from '../components/DocumentSidebar'
 import EvidencePanel from '../components/EvidencePanel'
+import ConversationList from '../components/ConversationList'
+import ContentSearch from '../components/ContentSearch'
 import { request, uploadPdf } from '../services/api'
 import '../workspace.css'
 
-export default function Workspace() {
+export default function Workspace({ persistent = false, view = 'chat', path = '/chat', navigate }) {
   const [documents, setDocuments] = useState([])
   const [selected, setSelected] = useState([])
   const [uploadState, setUploadState] = useState(null)
@@ -15,11 +17,17 @@ export default function Workspace() {
   const [busy, setBusy] = useState(false)
   const uploading = useRef(false)
   const asking = useRef(false)
+  const selectionRestored = useRef(false)
   const [citations, setCitations] = useState([])
   const [preview, setPreview] = useState(null)
   const [toast, setToast] = useState(null)
   const [status, setStatus] = useState('Connecting…')
   const [theme, setTheme] = useState(() => localStorage.getItem('askmydocs-theme') ?? 'light')
+  const [conversations, setConversations] = useState([])
+  const [loadingHistory, setLoadingHistory] = useState(false)
+  const conversationId = persistent && view === 'chat' ? path.split('/')[2] : null
+  const documentId = persistent && view === 'documents' ? path.split('/')[2] : null
+  const availableSelection = selected.filter(id => documents.some(doc => doc.id === id))
 
   useEffect(() => {
     const controller = new AbortController()
@@ -28,12 +36,58 @@ export default function Workspace() {
       .then(([, docs]) => {
         if (controller.signal.aborted) return
         setDocuments(docs)
-        setSelected(docs.map(doc => doc.id))
+        if (!selectionRestored.current) setSelected(docs.map(doc => doc.id))
         setStatus('API connected')
       })
       .catch(() => { if (!controller.signal.aborted) setStatus('API unavailable') })
     return () => controller.abort()
   }, [])
+
+  useEffect(() => {
+    if (!persistent || view !== 'chat') return
+    const controller = new AbortController()
+    request('/api/conversations', { signal: controller.signal }).then(setConversations)
+      .catch(error => { if (!controller.signal.aborted) notify(error.message, true) })
+    return () => controller.abort()
+  }, [persistent, view])
+
+  useEffect(() => {
+    if (!persistent || view !== 'chat') return
+    setTurns([])
+    setQuestion('')
+    setCitations([])
+    setPreview(null)
+    if (!conversationId) { setLoadingHistory(false); return }
+    const controller = new AbortController()
+    setLoadingHistory(true)
+    request(`/api/conversations/${conversationId}/messages`, { signal: controller.signal })
+      .then(messages => {
+        if (controller.signal.aborted) return
+        const restored = []
+        messages.forEach((message, index) => {
+          const question = messages[index - 1]
+          if (message.role === 'assistant' && question?.role === 'user') {
+            restored.push({ question: question.content, answer: message.content,
+              documentIds: question.document_ids, citations: message.citations })
+          }
+        })
+        setTurns(restored)
+        setCitations(restored.at(-1)?.citations ?? [])
+        if (restored.length) {
+          selectionRestored.current = true
+          setSelected(restored.at(-1).documentIds)
+        }
+      })
+      .catch(error => { if (!controller.signal.aborted) notify(error.message, true) })
+      .finally(() => { if (!controller.signal.aborted) setLoadingHistory(false) })
+    return () => controller.abort()
+  }, [persistent, view, conversationId])
+
+  useEffect(() => {
+    if (!documentId) return
+    const doc = documents.find(item => item.id === documentId)
+    if (doc) setPreview({ document_id: doc.id, document_name: doc.name, page: 1 })
+  }, [documentId, documents])
 
   useEffect(() => {
     localStorage.setItem('askmydocs-theme', theme)
@@ -92,11 +146,25 @@ export default function Workspace() {
     setPreview(sources.find(source => documents.some(doc => doc.id === source.document_id)) ?? null)
   }
 
+  async function reloadConversations() {
+    setConversations(await request('/api/conversations'))
+  }
+
+  async function conversationAction(action) {
+    try {
+      await action()
+      await reloadConversations()
+    } catch (error) {
+      notify(error.message, true)
+    }
+  }
+
   async function ask(regenerate = false) {
-    if (asking.current) return
+    if (asking.current || loadingHistory) return
     const prior = regenerate ? turns.slice(0, -1) : turns
     const userQuestion = regenerate ? turns.at(-1)?.question : question.trim()
-    const documentIds = regenerate ? turns.at(-1)?.documentIds : selected
+    const documentIds = (regenerate ? turns.at(-1)?.documentIds : selected)
+      ?.filter(id => documents.some(doc => doc.id === id))
     if (!userQuestion || !documentIds?.length) return
     asking.current = true
     setBusy(true)
@@ -107,12 +175,17 @@ export default function Workspace() {
         body: JSON.stringify({
           question: userQuestion,
           document_ids: documentIds,
-          previous_questions: prior.slice(-3).map(turn => turn.question),
+          ...(persistent ? { conversation_id: conversationId || null, regenerate } :
+            { previous_questions: prior.slice(-3).map(turn => turn.question) }),
         }),
       })
       setTurns([...prior, { ...result, question: userQuestion, documentIds }])
       if (!regenerate) setQuestion(current => current.trim() === userQuestion ? '' : current)
       showSources(result.citations)
+      if (persistent) {
+        if (result.conversation_id !== conversationId) navigate(`/chat/${result.conversation_id}`)
+        await reloadConversations().catch(error => notify(error.message, true))
+      }
     } catch (error) {
       notify(error.message, true)
     } finally {
@@ -121,15 +194,24 @@ export default function Workspace() {
     }
   }
 
-  function clear() {
+  async function clear() {
+    if (persistent && conversationId) {
+      if (!window.confirm('Clear all messages from this conversation?')) return
+      try {
+        await request(`/api/conversations/${conversationId}/messages`, { method: 'DELETE' })
+      } catch (error) {
+        notify(error.message, true)
+        return
+      }
+    }
     setTurns([])
     setQuestion('')
     showSources([])
   }
 
   return (
-    <div className="app" data-theme={theme}>
-      <header className="topbar">
+    <div className={persistent ? undefined : 'app'} data-theme={persistent ? undefined : theme}>
+      {!persistent && <header className="topbar">
         <div className="topbar-inner">
           <div className="brand"><span className="brand-mark"><Files size={20} /></span> AskMyDocs</div>
           <div className="flex items-center gap-3">
@@ -139,15 +221,36 @@ export default function Workspace() {
             </button>
           </div>
         </div>
-      </header>
+      </header>}
       <main className="workspace">
-        <DocumentSidebar documents={documents} selected={selected} upload={upload} uploadState={uploadState} remove={remove}
+        <div className="workspace-library">
+          <DocumentSidebar documents={documents} selected={availableSelection} upload={upload} uploadState={uploadState} remove={remove}
+          showMetadata={view === 'documents'}
           preview={doc => setPreview({ document_id: doc.id, document_name: doc.name, page: 1 })}
           toggle={id => setSelected(ids => ids.includes(id) ? ids.filter(item => item !== id) : [...ids, id])}
           selectAll={checked => setSelected(checked ? documents.map(doc => doc.id) : [])} />
-        <ChatPanel turns={turns} question={question} setQuestion={setQuestion} busy={busy} selectedCount={selected.length}
-          ask={() => ask()} regenerate={() => ask(true)} clear={clear} showSources={showSources} notify={notify} />
-        <EvidencePanel citations={citations} preview={preview} selectPreview={setPreview} documents={documents} />
+          {persistent && view === 'chat' && <ConversationList conversations={conversations} selected={conversationId}
+            disabled={busy || loadingHistory} open={id => navigate(`/chat/${id}`)}
+            create={() => conversationAction(async () => {
+              const created = await request('/api/conversations', { method: 'POST' })
+              navigate(`/chat/${created.id}`)
+            })}
+            rename={(id, title) => conversationAction(() => request(`/api/conversations/${id}`, {
+              method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title }),
+            }))}
+            remove={id => {
+              if (window.confirm('Delete this conversation and its messages?')) conversationAction(async () => {
+                await request(`/api/conversations/${id}`, { method: 'DELETE' })
+                if (id === conversationId) navigate('/chat')
+              })
+            }} />}
+        </div>
+        {view === 'documents' ? <ContentSearch selected={availableSelection} showSources={showSources} /> :
+          <ChatPanel turns={turns} question={question} setQuestion={setQuestion} busy={busy || loadingHistory}
+            selectedCount={availableSelection.length}
+            ask={() => ask()} regenerate={() => ask(true)} clear={clear} showSources={showSources} notify={notify} />}
+        <EvidencePanel citations={citations} preview={preview} selectPreview={setPreview} documents={documents}
+          protectedPreview={persistent} />
       </main>
       {toast && <div className={`toast ${toast.error ? 'error' : ''}`} role={toast.error ? 'alert' : 'status'}>
         <span>{toast.message}</span><button type="button" className="icon-button" aria-label="Dismiss notification" onClick={() => setToast(null)}><X size={16} /></button>

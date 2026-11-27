@@ -10,7 +10,7 @@ const stageLabels = {
   indexing: 'Building search index',
 }
 
-export default function DocumentSidebar({ documents, selected, toggle, selectAll, preview, remove, upload, uploadState }) {
+export default function DocumentSidebar({ documents, selected, toggle, selectAll, preview, remove, upload, uploadState, showMetadata }) {
   const picker = useRef(null)
   const [filter, setFilter] = useState('')
   const [dragging, setDragging] = useState(false)
@@ -57,7 +57,8 @@ export default function DocumentSidebar({ documents, selected, toggle, selectAll
             <input type="checkbox" checked={selected.includes(doc.id)} onChange={() => toggle(doc.id)} aria-label={`Include ${doc.name} in questions`} />
             <button type="button" className="document-title" onClick={() => preview(doc)} title={doc.name}>
               <FileText size={16} />
-              <span><strong>{doc.name}</strong><small>{doc.page_count} {doc.page_count === 1 ? 'page' : 'pages'} · {Math.max(1, Math.round(doc.size / 1024))} KB</small></span>
+              <span><strong>{doc.name}</strong><small>{doc.page_count} {doc.page_count === 1 ? 'page' : 'pages'} · {Math.max(1, Math.round(doc.size / 1024))} KB</small>
+                {showMetadata && doc.uploaded_at && <small className="upload-meta">{new Date(doc.uploaded_at).toLocaleString()} · {doc.status}</small>}</span>
             </button>
             <button className="icon-button delete" type="button" title="Remove PDF" aria-label={`Remove ${doc.name}`} onClick={() => remove(doc)}><Trash2 size={15} /></button>
           </li>
