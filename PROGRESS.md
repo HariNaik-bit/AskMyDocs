@@ -5,4 +5,7 @@
 - Phase 2 live verification passed with `gemini-3.5-flash-lite` after upstream errors with `gemini-3.8-flash`. Three synthetic answers and their exact PDF, page, and quote references were verified. The unrelated question returned the exact fallback.
 - Upload diagnosis measured a cold model start of about 37 seconds. The original 87-page PDF had finished indexing. The library now displays real transfer progress and server processing stages. Backend regression results were 24 passed with 94% statement coverage. Frontend results were 5 passed and a successful production build.
 - The live backend was kept running to preserve the existing in-memory PDF. The new backend code and model settings take effect when it is restarted.
-- Phases 3–6 await the Phase 2 checkpoint and approval.
+- Phase 3 implemented and verified on PostgreSQL 17.12. Alembic migrated the development and isolated test databases. Registration, session rotation, logout, profile management and two-user data isolation passed integration checks.
+- The private dashboard and workspace use persistent PDFs, per-user FAISS shards, saved conversations, and semantic search. The live synthetic smoke test passed after a full test-backend restart using Gemini Flash-Lite. The Phase 3 app runs separately from Phase 2 on ports 5174 and 8001.
+- Final acceptance passed 31 backend tests with 94% statement coverage, 9 frontend tests, and the production frontend build. The PostgreSQL tests covered concurrent writes, index recovery and deletion without losing historical citations.
+- Phase 4 awaits approval. OCR, summarization, comparison and tool routing are next.

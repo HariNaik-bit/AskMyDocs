@@ -1,4 +1,46 @@
-# Phase 1 and 2 verification
+# AskMyDocs verification
+
+## Phase 3 verification
+
+| Check | Result |
+| --- | --- |
+| Phase 2 baseline | 24 backend and 5 frontend tests passed |
+| Backend on PostgreSQL 17.12 with cached MiniLM | 31 passed, 94% statement coverage |
+| PostgreSQL migrations | Initial revision upgraded an empty database and isolated schemas. Alembic found no model drift. |
+| Frontend | 9 tests passed and Vite production build succeeded |
+| Local browser | Phase 3 landing and registration rendered on port 5174. Opening the private dashboard while signed out showed the sign-in form. |
+| Live RAG | Two synthetic answers using `gemini-3.5-flash-lite`, each with one verified citation to `cedar-smoke.pdf` p. 2 |
+| Process restart | A separate Uvicorn process was stopped and recreated. The synthetic user signed in again and opened the same PDF, read the same chat, and searched the saved FAISS index. |
+| User isolation | Two test users exercised cross-owner document, preview, search, upload status, chat and profile access. |
+| Recovery and failure | A corrupted and a missing index rebuilt from database vectors. Simulated disk failure rolled back the document and removed its PDF file. Concurrent identical uploads left one PDF and one index shard. Searching during deletion left no stale result after deletion. |
+
+Automated Gemini calls were mocked. The HTTP smoke test used real Gemini and MiniLM, a unique PostgreSQL schema, private temporary storage, and two synthetic users. It checked registration, login, upload, follow-up, citation preview, logout, login after restart, semantic search, cross-user denial and deletion. Historical citation metadata survived deletion. Neither test touched the Phase 2 workspace's PDF.
+
+| Live synthetic operation | Retrieval | Generation | Total |
+| --- | ---: | ---: | ---: |
+| First two-page upload, cold | — | — | 11,979 ms |
+| Opening-time question | 11 ms | 1,636 ms | 1,731 ms |
+| Closing-time follow-up | 24 ms | 1,556 ms | 1,635 ms |
+| Semantic search after restart, cold | — | — | 6,644 ms |
+| Warm semantic search | — | — | 57 ms |
+
+These timings include the costs present in each observed request. The cold requests include loading MiniLM. The two answers measure this smoke test only.
+
+To reproduce automated testing, set `ASKMYDOCS_TEST_DATABASE_URL` in the current PowerShell session to a disposable PostgreSQL database where the login can create schemas. The tests create and remove a uniquely named schema. For the opt-in real-embedding regression, ensure the public MiniLM model is downloadable or already cached.
+
+```powershell
+$env:HF_HOME = Join-Path $PWD '.tools\huggingface'
+$env:RUN_REAL_EMBEDDINGS = '1'
+Push-Location backend
+..\.venv\Scripts\python.exe -m pytest --cov=app --cov-report=term-missing
+Pop-Location
+npm.cmd --prefix frontend test
+npm.cmd --prefix frontend run build
+```
+
+Without the test database URL, the PostgreSQL cases are skipped. Without `RUN_REAL_EMBEDDINGS`, the MiniLM regression is skipped. See the [database and migration guide](database.md).
+
+## Earlier phases
 
 | Check | Observed result |
 | --- | --- |

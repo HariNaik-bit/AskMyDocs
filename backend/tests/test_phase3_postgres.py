@@ -270,6 +270,27 @@ def test_upload_failure_rolls_back_database_and_files(client, app, monkeypatch):
     assert upload(client, auth).status_code == 201
 
 
+def test_concurrent_upload_and_delete_keep_index_and_files_consistent(client, app):
+    email, _ = signup(client)
+    auth = login(client, email)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(upload, client, auth, "first.pdf")
+        second = pool.submit(upload, client, auth, "second.pdf")
+        results = [first.result(timeout=12), second.result(timeout=12)]
+        assert sorted(response.status_code for response in results) == [201, 409]
+        doc = next(response.json() for response in results if response.status_code == 201)
+        assert len(list(app.state.library.pdfs.root.rglob("*.pdf"))) == 1
+        assert len(list(app.state.library.indexes.root.rglob("*.faiss"))) == 1
+        query = {"query": "observatory", "document_ids": [doc["id"]]}
+        search = pool.submit(client.post, "/api/documents/search", headers=auth, json=query)
+        deletion = pool.submit(client.delete, f"/api/documents/{doc['id']}", headers=auth)
+        assert search.result(timeout=12).status_code in (200, 404)
+        assert deletion.result(timeout=12).status_code == 204
+    assert client.post("/api/documents/search", headers=auth, json=query).status_code == 404
+    assert not list(app.state.library.pdfs.root.rglob("*.pdf"))
+    assert not list(app.state.library.indexes.root.rglob("*.faiss"))
+
+
 def test_rate_limit_returns_retry_after(client):
     for _ in range(15):
         response = client.post("/api/auth/login", headers=SESSION, json={

@@ -1,106 +1,95 @@
 # AskMyDocs
 
-Ask questions about a collection of PDFs and open the page behind an answer. AskMyDocs addresses a common research problem: locating the evidence behind a fact scattered across several documents.
+Upload PDFs, ask a question, and open the exact page behind a cited answer. AskMyDocs can also search document contents by meaning without calling Gemini.
 
-## Phase 2 checkpoint
+## Phase 3
 
-The local workspace supports batch upload and drag and drop, duplicate detection, document filtering and removal, PDF page previews, document-scoped questions, follow-ups, Markdown answers, verifiable source excerpts, copy and regenerate actions, and a responsive light/dark interface.
+- Secure registration, sign-in, short-lived JWT sessions, and password and profile management.
+- PostgreSQL-backed documents, conversations, messages, citations, and authentication sessions.
+- Persistent local PDF files and per-user FAISS shards with index recovery from PostgreSQL vectors.
+- A document workspace with upload progress, processing stages, authorized previews, and natural-language search.
+- Saved chats, follow-ups, regeneration, Markdown, and page-level citations.
+- A private dashboard with live counts and recent activity.
 
-This checkpoint is a **single-user local prototype**. PDFs and FAISS indexes live in backend memory and are discarded when the API stops. One open browser page holds the chat transcript. Run both services on loopback. Phase 3 introduces identity, access controls and persistence.
-
-Questions, recent questions and selected excerpts may be sent to Google Gemini. Use documents you are authorized to share with the provider. The first upload downloads the configured public embedding model if it is absent from the local cache.
-
-The first upload after starting the API also loads the embedding model into memory. The upload bar measures transferred bytes. Once the file is sent, the library shows the active server stage with an indeterminate indicator. A restart clears the current in-memory PDF library.
+When asking a question, relevant excerpts and recent questions may be sent to Gemini. Upload and semantic search use a local embedding model. Use documents you are authorized to send to the provider.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    R["React · Vite · Tailwind"] <-->|Local HTTP| A["FastAPI"]
-    A --> P["PyMuPDF page extraction"]
-    P --> L["LangChain page-aware splitting"]
-    L --> S["Sentence Transformers"]
-    A -->|Question embedding| S
-    S --> F["FAISS cosine search"]
-    F -->|Matching excerpts| G["Gemini structured answer"]
-    G --> V["Validate quote and source ID"]
-    V --> A
-    A -->|Page previews| P
+    UI["React and Vite"] <-->|JWT and refresh cookie| API["FastAPI"]
+    API --> DB["PostgreSQL"]
+    API --> PDF["Private PDF storage"]
+    API --> M["MiniLM and LangChain"]
+    M --> F["Owner-scoped FAISS shards"]
+    F -->|Retrieved text| G["Gemini"]
+    G --> V["Server-side citation validation"]
+    V --> DB
 ```
 
-The PDF parser records the original one-based page number before chunking. FAISS ranks normalized embeddings by inner product, equivalent to cosine similarity. The API resolves each verified evidence ID to a retrieved chunk, checks that its quote occurs in that chunk, and attaches the filename and page from server metadata. Quote verification confirms the evidence exists. Broader claim-level grounding and factual accuracy are evaluated in later phases.
+The parser records the original one-based page number before chunking. Cosine search ranks normalized MiniLM vectors. Gemini receives the highest-ranked excerpts and returns evidence IDs and quotes. The API verifies the quote and resolves the filename and page from owned chunk metadata.
 
-## Local setup on Windows
+## Run on Windows
 
-Use 64-bit Python 3.12, Node 22.12+ or 24, and npm. Run from the repository root. This workspace also has a local Python installer-managed interpreter at `.tools\python\python.exe`. Use it in place of `py -3.12` if the Windows launcher is unavailable.
+Use Python 3.12, Node 22.12+ or 24, and PostgreSQL 15 or later. See the [PostgreSQL and Neon guide](docs/database.md) for an empty database and migration setup. This workspace already has a separate local development database configured on port 55433.
+
+Run from the repository root. Reuse the existing virtual environment when present:
 
 ```powershell
-py -3.12 -m venv .venv
+if (-not (Test-Path .venv\Scripts\python.exe)) { py -3.12 -m venv .venv }
 .\.venv\Scripts\python.exe -m pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu
 .\.venv\Scripts\python.exe -m pip install -r backend\requirements-dev.txt
 npm.cmd --prefix frontend ci
 if (-not (Test-Path backend\.env)) { Copy-Item backend\.env.example backend\.env }
+.\.venv\Scripts\python.exe -m alembic -c backend\alembic.ini upgrade head
 ```
 
-Set `GEMINI_API_KEY` in `backend\.env` with a [Google AI Studio API key](https://aistudio.google.com/apikey). The key stays on the backend. The health endpoint, uploads, and previews work without a key. Generating a live Gemini answer requires a key with access to the configured model.
+Set `DATABASE_URL` in `backend/.env` before migrating. For live answers, configure `GEMINI_API_KEY` using [Google AI Studio](https://aistudio.google.com/apikey). `gemini-3.5-flash-lite` is the verified model. Uploads, previews, and semantic search work without that key. The first upload can take longer while the embedding model initializes. The local JWT signing key is generated on first configured startup if needed.
 
-The verified default is `gemini-3.5-flash-lite`. Changing `GEMINI_MODEL` takes effect when the API restarts.
-
-Open two PowerShell terminals from the repository root.
+Start the backend and frontend in separate PowerShell terminals:
 
 ```powershell
-# Backend
 $env:HF_HOME = Join-Path $PWD '.tools\huggingface'
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
 ```
 
 ```powershell
-# Frontend
 npm.cmd --prefix frontend run dev
 ```
 
-- [Workspace](http://127.0.0.1:5173)
-- [Swagger UI](http://127.0.0.1:8000/docs)
-- [OpenAPI JSON](http://127.0.0.1:8000/openapi.json)
-- [Health](http://127.0.0.1:8000/health)
+[Workspace](http://127.0.0.1:5173) · [Swagger](http://127.0.0.1:8000/docs) · [Health](http://127.0.0.1:8000/health)
 
-| Environment variable | Purpose |
-| --- | --- |
-| `GEMINI_API_KEY`, `GEMINI_MODEL` | Backend provider credentials and model |
-| `EMBEDDING_MODEL` | Local model used for documents and queries |
-| `CHUNK_SIZE`, `CHUNK_OVERLAP` | Character limits for page-aware splitting |
-| `RETRIEVAL_COUNT`, `MIN_SIMILARITY` | Top-K and cosine cutoff |
-| `MAX_PDF_MB`, `MAX_PDF_PAGES`, `MAX_DOCUMENTS` | Local workspace limits |
-
-## Project layout
-
-```text
-frontend/src/components/   Library, chat, evidence and preview
-frontend/src/pages/        Workspace and user interactions
-frontend/src/services/     HTTP and upload progress
-frontend/tests/            UI behavior with mocked network calls
-backend/app/api/           REST routes and validation
-backend/app/rag/           Chunking, embeddings, FAISS and Gemini
-backend/app/services/      PDF processing and workspace state
-backend/app/schemas/       Request, response and evidence contracts
-backend/tests/             API and pipeline tests
-docs/                      Architecture, API and verification
-```
-
-## Tests and evaluation
+For a parallel run while Phase 2 still occupies 8000 and 5173, use `--port 8001` on the Uvicorn command and run:
 
 ```powershell
-Push-Location backend
-..\.venv\Scripts\python.exe -m pytest --cov=app --cov-report=term-missing
-Pop-Location
-npm.cmd --prefix frontend test
-npm.cmd --prefix frontend run build
+$env:ASKMYDOCS_API_ORIGIN = 'http://127.0.0.1:8001'
+npm.cmd --prefix frontend run dev -- --port 5174
 ```
 
-Test doubles make the automated QA independent of provider credentials. See [verification details](docs/verification.md) for measured results and limitations. See [API reference](docs/api.md) for endpoint examples.
+[Parallel workspace](http://127.0.0.1:5174) · [Parallel Swagger](http://127.0.0.1:8001/docs)
 
-## Roadmap
+## Environment variables
 
-[Development plan](DEVELOPMENT_PLAN.md) · [Progress](PROGRESS.md)
+| Setting | Purpose |
+| --- | --- |
+| `DATABASE_URL` | PostgreSQL connection string |
+| `JWT_SECRET_KEY`, `JWT_SECRET_PATH`, `JWT_ALGORITHM` | Backend signing key, optional local key-file path and allowed HMAC algorithm |
+| `ACCESS_TOKEN_EXPIRE_MINUTES`, `REFRESH_TOKEN_EXPIRE_DAYS` | Access token and session lifetime, default 10 minutes and 7 days |
+| `REFRESH_COOKIE_SECURE` | Enable for HTTPS deployments |
+| `CORS_ORIGINS`, `TRUSTED_HOSTS` | JSON arrays of allowed origins and hosts |
+| `PDF_STORAGE_PATH`, `FAISS_STORAGE_PATH` | Private persistent roots, default under `backend/data` |
+| `GEMINI_API_KEY`, `GEMINI_MODEL` | Backend provider credential and model |
+| `EMBEDDING_MODEL`, `CHUNK_SIZE`, `CHUNK_OVERLAP` | Model and page-aware chunk configuration |
+| `RETRIEVAL_COUNT`, `MIN_SIMILARITY`, `CHAT_CONTEXT_QUESTIONS` | Retrieval and bounded prior-question context |
+| `MAX_PDF_MB` (`MAX_UPLOAD_SIZE` alias, in MB), `MAX_PDF_PAGES`, `MAX_DOCUMENTS` | Upload and per-user library limits |
 
-Next is PostgreSQL, JWT authentication, user isolation and persistent history. OCR, tool routing, evaluation, CI and deployment follow in later phases.
+## Development and verification
+
+- [API reference](docs/api.md)
+- [Architecture](docs/architecture.md)
+- [Database and storage](docs/database.md)
+- [Authentication and user isolation](docs/security.md)
+- [Verification results and commands](docs/verification.md)
+- [Development plan](DEVELOPMENT_PLAN.md) and [progress](PROGRESS.md)
+
+OCR, summarization, comparison, tool routing, evaluation, and deployment are later phases.

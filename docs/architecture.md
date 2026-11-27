@@ -1,8 +1,10 @@
-# Phase 2 architecture
+# AskMyDocs architecture
 
-- **Document intake.** FastAPI checks the byte limit while reading the request body. PyMuPDF validates the PDF and extracts text page by page. SHA-256 detects byte-identical duplicates.
-- **Page-aware indexing.** LangChain's recursive text splitter prefers paragraph and line boundaries. Each chunk keeps its original page number. Sentence Transformers creates vectors locally, and each PDF has a FAISS index. A change to the embedding model requires rebuilding the indexes.
-- **Retrieval.** The API searches only selected indexes, applies the cosine cutoff, and merges the strongest results. For follow-ups it searches both the new question and a query that includes the previous question.
-- **Generation.** Gemini receives structured input with the question, recent questions and excerpts. System instructions treat the entire payload as untrusted, restrict answers to evidence, and request machine-readable quotes and IDs. The server verifies the returned evidence and assigns the citation metadata.
-- **Preview.** The server renders individual pages as PNG, allowing the UI to open the cited page without embedding the input PDF in the browser.
-- **Storage and trust boundary.** The checkpoint uses a single process on loopback with ephemeral data. PostgreSQL, authentication, per-user indexes and deployment controls are later phases. A Gemini key adds generation access and allows relevant excerpts and question text to leave the machine.
+- **Document intake.** FastAPI bounds request size, validates PDF bytes with PyMuPDF, and extracts text page by page. PostgreSQL enforces the per-user SHA-256 duplicate rule.
+- **Page-aware indexing.** LangChain splits each page. Sentence Transformers encodes the chunks locally. Each user's library has one FAISS shard per PDF, with the vector order matching the chunk positions in PostgreSQL.
+- **Ownership.** The verified JWT supplies identity. The database lookup checks its session, and resource queries include the authenticated owner. The browser obtains private previews through authenticated fetches and releases temporary object URLs.
+- **Retrieval.** The application loads eligible owner shards, applies the cosine threshold, and merges matches. Follow-up retrieval uses the latest prior saved question alongside the new query. Semantic search shares the ranker and skips Gemini.
+- **Generation.** Gemini receives questions and excerpts as untrusted input. The API verifies the returned quote and adds source metadata from its own records. PostgreSQL persists answers, selected documents and citation snapshots.
+- **Persistence.** Database records hold vector bytes for recovery. A damaged FAISS shard is rebuilt with an atomic replacement. The backend authenticates access to files in the private storage roots. Restarts preserve committed PDFs and chat history.
+
+See the [database schema and storage design](database.md) and the [authentication diagram and isolation details](security.md).
