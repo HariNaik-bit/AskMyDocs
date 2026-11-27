@@ -4,6 +4,7 @@ from uuid import UUID
 from fastapi import APIRouter, HTTPException, Path, Query, Request, Response
 from starlette.concurrency import run_in_threadpool
 
+from app.api.uploads import read_pdf_upload
 from app.rag.gemini import ProviderUnavailable
 from app.schemas.workspace import Answer, AskRequest, DocumentInfo
 from app.services.pdf import InvalidPDF, render_page
@@ -25,19 +26,9 @@ def documents(request: Request):
 )
 async def upload(request: Request, filename: Annotated[str, Query(min_length=5, max_length=255)],
                  upload_id: UUID | None = None):
-    name = filename.replace("\\", "/").rsplit("/", 1)[-1].strip()
-    if not name.lower().endswith(".pdf") or len(name) <= 4 or any(ord(c) < 32 for c in name):
-        raise HTTPException(422, "Provide a valid .pdf filename.")
-    if request.headers.get("content-type", "").split(";", 1)[0].lower() != "application/pdf":
-        raise HTTPException(415, "Send the PDF as an application/pdf request body.")
-    data = bytearray()
-    limit = request.app.state.settings.max_pdf_mb * 1024 * 1024
-    async for block in request.stream():
-        if len(data) + len(block) > limit:
-            raise HTTPException(413, f"PDFs must be at most {request.app.state.settings.max_pdf_mb} MB.")
-        data.extend(block)
+    name, data = await read_pdf_upload(request, filename)
     try:
-        return await run_in_threadpool(request.app.state.workspace.upload, name, bytes(data), upload_id)
+        return await run_in_threadpool(request.app.state.workspace.upload, name, data, upload_id)
     except InvalidPDF as error:
         raise HTTPException(422, str(error)) from error
     except (DuplicateDocument, DocumentLimit) as error:

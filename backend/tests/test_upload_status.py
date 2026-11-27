@@ -5,7 +5,7 @@ from uuid import uuid4
 from fastapi.testclient import TestClient
 
 from app.core.config import Settings
-from app.main import create_app
+from legacy_app import create_app
 from conftest import FakeEncoder
 
 

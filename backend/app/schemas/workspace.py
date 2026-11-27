@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Annotated
 from uuid import UUID
 
@@ -10,6 +11,8 @@ class DocumentInfo(BaseModel):
     size: int
     page_count: int
     chunk_count: int
+    status: str = "ready"
+    uploaded_at: datetime | None = None
 
 
 Question = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
@@ -18,11 +21,13 @@ Question = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1,
 class AskRequest(BaseModel):
     question: Question
     document_ids: list[UUID] | None = Field(default=None, max_length=30)
-    previous_questions: list[Question] = Field(default_factory=list, max_length=3)
+    previous_questions: list[Question] = Field(default_factory=list, max_length=10)
+    conversation_id: UUID | None = None
+    regenerate: bool = False
 
 
 class Citation(BaseModel):
-    document_id: UUID
+    document_id: UUID | None
     document_name: str
     page: int
     excerpt: str
@@ -33,6 +38,12 @@ class Answer(BaseModel):
     citations: list[Citation]
     retrieval_ms: float
     generation_ms: float
+    conversation_id: UUID | None = None
+
+
+class SearchRequest(BaseModel):
+    query: Question
+    document_ids: list[UUID] | None = Field(default=None, max_length=30)
 
 
 class Evidence(BaseModel):

@@ -33,7 +33,10 @@ class Settings(BaseSettings):
     jwt_secret_path: Path = DATA_DIRECTORY / ".jwt-secret"
     pdf_storage_path: Path = DATA_DIRECTORY / "pdf"
     faiss_storage_path: Path = DATA_DIRECTORY / "faiss"
-    cors_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
+    cors_origins: list[str] = [
+        "http://localhost:5173", "http://127.0.0.1:5173",
+        "http://localhost:5174", "http://127.0.0.1:5174",
+    ]
     trusted_hosts: list[str] = ["localhost", "127.0.0.1", "testserver"]
     chat_context_questions: int = Field(default=3, ge=0, le=10)
 

@@ -52,3 +52,10 @@ class VectorIndex:
     def search(self, query: np.ndarray, limit: int) -> list[tuple[float, Chunk]]:
         scores, indices = self.index.search(query, min(limit, len(self.chunks)))
         return [(float(score), self.chunks[int(i)]) for score, i in zip(scores[0], indices[0]) if i >= 0]
+
+    @classmethod
+    def from_index(cls, chunks: list[Chunk], index):
+        instance = cls.__new__(cls)
+        instance.chunks = chunks
+        instance.index = index
+        return instance

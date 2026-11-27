@@ -1,0 +1,164 @@
+from dataclasses import dataclass
+from hashlib import sha256
+from logging import getLogger
+from threading import Lock
+from time import perf_counter
+from uuid import UUID, uuid4
+
+import faiss
+import numpy as np
+from sqlalchemy import func, select
+
+from app.models import Document, DocumentChunk, User
+from app.rag.index import Chunk, VectorIndex, split_pages
+from app.schemas.workspace import DocumentInfo
+from app.services.pdf import InvalidPDF, extract_pages
+from app.services.storage import LocalStorage
+from app.services.workspace import DocumentLimit, DuplicateDocument
+
+logger = getLogger(__name__)
+
+
+def document_info(doc):
+    return DocumentInfo(id=doc.id, name=doc.original_name, size=doc.size, page_count=doc.page_count,
+                        chunk_count=doc.chunk_count, uploaded_at=doc.uploaded_at, status=doc.status)
+
+
+@dataclass(frozen=True)
+class IndexedDocument:
+    info: DocumentInfo
+    index: VectorIndex
+
+
+class Library:
+    def __init__(self, settings, rag):
+        self.settings = settings
+        self.rag = rag
+        self.pdfs = LocalStorage(settings.pdf_storage_path, ".pdf")
+        self.indexes = LocalStorage(settings.faiss_storage_path, ".faiss")
+        self.active = {}
+        self.status_lock = Lock()
+
+    def stage(self, owner, upload_id):
+        with self.status_lock:
+            return self.active[(owner, upload_id)]
+
+    def _stage(self, key, stage):
+        with self.status_lock:
+            self.active[key] = stage
+
+    def documents(self, db, owner):
+        return select(Document).where(Document.owner_id == owner)
+
+    def get(self, db, owner, document_id, *, lock=False):
+        query = self.documents(db, owner).where(Document.id == document_id)
+        doc = db.scalar(query.with_for_update() if lock else query)
+        if doc is None:
+            raise KeyError(document_id)
+        return doc
+
+    def _check_constraints(self, db, owner, digest):
+        if db.scalar(select(Document.id).where(Document.owner_id == owner, Document.content_hash == digest)):
+            raise DuplicateDocument("This PDF is already in your library.")
+        if db.scalar(select(func.count()).select_from(Document).where(Document.owner_id == owner)) >= self.settings.max_documents:
+            raise DocumentLimit("The workspace document limit has been reached.")
+
+    def upload(self, db, owner, name, content, upload_id):
+        key = (owner, upload_id or uuid4())
+        with self.status_lock:
+            if key in self.active:
+                raise DuplicateDocument("This upload is already being processed.")
+            self.active[key] = "queued"
+        storage_id = uuid4()
+        writing = False
+        started = perf_counter()
+        try:
+            digest = sha256(content).hexdigest()
+            self._check_constraints(db, owner, digest)
+            db.rollback()
+            self._stage(key, "extracting")
+            pages = extract_pages(content, self.settings.max_pdf_pages)
+            chunks = split_pages(pages, self.settings.chunk_size, self.settings.chunk_overlap)
+            if not chunks:
+                raise InvalidPDF("This PDF has no extractable text. Scanned PDFs require OCR.")
+            self._stage(key, "embedding")
+            vectors = np.asarray(self.rag._embed([chunk.text for chunk in chunks]), dtype="<f4")
+            self._stage(key, "indexing")
+            index = faiss.serialize_index(VectorIndex(chunks, vectors).index).tobytes()
+            db.scalar(select(User.id).where(User.id == owner).with_for_update())
+            self._check_constraints(db, owner, digest)
+            document_id = uuid4()
+            doc = Document(id=document_id, owner_id=owner, original_name=name, storage_id=storage_id,
+                           size=len(content), page_count=len(pages), content_hash=digest, chunk_count=len(chunks),
+                           embedding_model=self.settings.embedding_model, chunk_size=self.settings.chunk_size,
+                           chunk_overlap=self.settings.chunk_overlap, index_hash=sha256(index).hexdigest())
+            db.add(doc)
+            db.flush()
+            db.add_all(DocumentChunk(document_id=document_id, page=chunk.page, text=chunk.text,
+                                    position=position, vector=vector.tobytes())
+                       for position, (chunk, vector) in enumerate(zip(chunks, vectors, strict=True)))
+            db.flush()
+            writing = True
+            self.pdfs.write(owner, storage_id, content)
+            self.indexes.write(owner, storage_id, index)
+            db.commit()
+            logger.info("PDF indexed in %.2fs (%d pages, %d chunks)", perf_counter() - started,
+                        len(pages), len(chunks))
+            return document_info(doc)
+        except Exception:
+            db.rollback()
+            if writing:
+                self._cleanup(owner, storage_id)
+            raise
+        finally:
+            with self.status_lock:
+                self.active.pop(key, None)
+
+    def _cleanup(self, owner, storage_id):
+        for storage in (self.pdfs, self.indexes):
+            try:
+                storage.delete(owner, storage_id)
+            except OSError:
+                logger.warning("An AskMyDocs storage file could not be removed.")
+
+    def delete(self, db, owner, document_id):
+        doc = self.get(db, owner, document_id, lock=True)
+        storage_id = doc.storage_id
+        db.delete(doc)
+        db.commit()
+        self._cleanup(owner, storage_id)
+
+    def load_indexes(self, db, owner, document_ids=None):
+        query = self.documents(db, owner)
+        wanted = set(document_ids) if document_ids is not None else None
+        if wanted is not None:
+            query = query.where(Document.id.in_(wanted))
+        docs = db.scalars(query.order_by(Document.id).with_for_update()).all()
+        if wanted is not None and {doc.id for doc in docs} != wanted:
+            raise KeyError("Document not found.")
+        return [self._load_index(db, doc) for doc in docs]
+
+    def _load_index(self, db, doc):
+        rows = db.scalars(select(DocumentChunk).where(DocumentChunk.document_id == doc.id)
+                          .order_by(DocumentChunk.position)).all()
+        chunks = [Chunk(row.page, row.text) for row in rows]
+        if doc.embedding_model == self.settings.embedding_model:
+            try:
+                payload = self.indexes.read(doc.owner_id, doc.storage_id)
+                if sha256(payload).hexdigest() == doc.index_hash:
+                    index = faiss.deserialize_index(np.frombuffer(payload, dtype=np.uint8))
+                    if index.ntotal == len(chunks) and index.d * 4 == len(rows[0].vector):
+                        return IndexedDocument(document_info(doc), VectorIndex.from_index(chunks, index))
+            except (OSError, RuntimeError):
+                pass
+            vectors = np.stack([np.frombuffer(row.vector, dtype="<f4") for row in rows])
+        else:
+            vectors = np.asarray(self.rag._embed([chunk.text for chunk in chunks]), dtype="<f4")
+            for row, vector in zip(rows, vectors, strict=True):
+                row.vector = vector.tobytes()
+            doc.embedding_model = self.settings.embedding_model
+        rebuilt = VectorIndex(chunks, vectors)
+        payload = faiss.serialize_index(rebuilt.index).tobytes()
+        self.indexes.write(doc.owner_id, doc.storage_id, payload)
+        doc.index_hash = sha256(payload).hexdigest()
+        return IndexedDocument(document_info(doc), rebuilt)
