@@ -21,6 +21,35 @@ def split_pages(pages: list[str], size: int, overlap: int) -> list[Chunk]:
     ]
 
 
+def split_structured_pages(pages, size: int, overlap: int) -> list[Chunk]:
+    splitter = RecursiveCharacterTextSplitter(chunk_size=size, chunk_overlap=overlap)
+    chunks = []
+    heading = ""
+    for number, blocks in enumerate(pages, start=1):
+        prose = []
+
+        def flush():
+            chunks.extend(Chunk(number, prefix + text) for text in splitter.split_text("\n\n".join(prose)))
+            prose.clear()
+
+        prefix = f"Section: {heading}\n" if heading else ""
+        for block in blocks:
+            if block.kind == "heading":
+                flush()
+                heading = block.text
+                prefix = f"Section: {heading}\n"
+                prose.append(block.text)
+            elif block.kind in {"row", "list"}:
+                flush()
+                # Preserve ordinary oversized rows intact. Bound pathological extracted cells.
+                pieces = [block.text] if len(block.text) <= max(2400, size) else splitter.split_text(block.text)
+                chunks.extend(Chunk(number, prefix + text) for text in pieces)
+            else:
+                prose.append(block.text)
+        flush()
+    return chunks
+
+
 class SentenceEncoder:
     def __init__(self, model_name: str):
         self.model_name = model_name

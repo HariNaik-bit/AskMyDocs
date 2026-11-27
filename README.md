@@ -27,7 +27,9 @@ flowchart LR
     V --> DB
 ```
 
-The parser records the original one-based page number before chunking. Cosine search ranks normalized MiniLM vectors. Gemini receives the highest-ranked excerpts and returns evidence IDs and quotes. The API verifies the quote and resolves the filename and page from owned chunk metadata.
+The parser records the original one-based page number before chunking. It preserves detected table rows, headers, headings, and list items. Retrieval blends MiniLM cosine similarity with lexical ranking and exact identifiers. Broad questions can include section neighbors and continuation pages. For an identifiable catalog or numbered list, AskMyDocs can render the retrieved entries directly from the document with one citation per item. Other answers use Gemini and server-verified evidence quotes.
+
+Apply migration `0002` before starting the updated backend. Older PDFs re-index from the original file on their next search or question. The first request may take longer. Saved PDFs, accounts, conversations, and historical citations stay in place.
 
 ## Run on Windows
 
@@ -81,6 +83,7 @@ npm.cmd --prefix frontend run dev -- --port 5174
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | Backend provider credential and model |
 | `EMBEDDING_MODEL`, `CHUNK_SIZE`, `CHUNK_OVERLAP` | Model and page-aware chunk configuration |
 | `RETRIEVAL_COUNT`, `MIN_SIMILARITY`, `CHAT_CONTEXT_QUESTIONS` | Retrieval and bounded prior-question context |
+| `RAG_CONTEXT_CHARS`, `RAG_CONTEXT_CHUNKS`, `RAG_OUTPUT_TOKENS` | Maximum context characters and chunks, and broad-answer output token limit |
 | `MAX_PDF_MB` (`MAX_UPLOAD_SIZE` alias, in MB), `MAX_PDF_PAGES`, `MAX_DOCUMENTS` | Upload and per-user library limits |
 
 ## Development and verification

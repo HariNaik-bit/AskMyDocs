@@ -1,5 +1,26 @@
 # AskMyDocs verification
 
+## RAG completeness follow-up
+
+The reported five-page PDF had 38 legacy chunks. All 17 identifiers existed in the stored text, but the five hits for each broad query carried only one complete catalog definition. For “What are the recommended projects?”, the best hit was P1 (cosine 0.599). Other hits included cross-references on pages 3 and 5 and front matter. No page 2 chunk reached the five-hit payload. Standard line detection produced 15 apparent columns from decorative cell borders. Strict line detection found the correct five columns, with four data rows on page 1 and thirteen on page 2. The new extractor produced 106 chunks across the whole PDF, including one chunk per catalog row.
+
+| Check | Original | Updated |
+| --- | --- | --- |
+| Reported recommendation answer | 1 correct project out of 17 | 17 exact project codes and names out of 17 |
+| Complete catalog definitions in context | 1 of 17 at K=5 for each broad question | 17 of 17 at adaptive K=17 for each |
+| Recommendation citation pages | Page 1 | Four rows from page 1 and thirteen from page 2 |
+| Recommendation retrieval, warm local run | 42 ms and 37 ms across the two prompts | 1.07 ms and 1.04 ms |
+| Catalog generation time, updated | — | 0 ms, rendered from verified extracted rows |
+| Synthetic list answers using the previous and new RAG paths | 9 project codes, 3,079 ms total | 17 exact rows, approximately 1 ms total |
+
+The retrieval comparison excludes database loading and cold MiniLM initialization. The synthetic old path used live Gemini (29 ms retrieval and 3,051 ms generation). The updated catalog path needs no model call. Separate synthetic live checks succeeded for a P4 technology question (36 ms retrieval, 2,354 ms generation) and an overview (59 ms retrieval, 3,242 ms generation). The private PDF was processed locally.
+
+The 12 requested questions were checked against the actual PDF at the retrieval stage. Both complete-list answers and their citations were verified against the catalog rows. P4 and P12 requests selected their defining rows. CSE, SAP and cybersecurity requests surfaced their relevant rows or cross-references. The presentation request retrieved guidance from page 5 and the overview included evidence from all five pages. P18 and the capital-of-Japan query had no hits and use the exact insufficient-information fallback. Private role and overview answers were not sent to Gemini, so this verifies the evidence supplied for them rather than their generated wording.
+
+Automated fixtures cover multi-page and headerless financial tables, academic numbered lists, multi-column technical documents, selected-document overview and follow-ups, and versioned re-indexing with saved citations. Quote matching validates the source of a citation. It does not guarantee the correctness or completeness of arbitrary generated prose. Unruled or complex tables can fall back to prose extraction, and large overviews use bounded page and section coverage.
+
+Final regression results were 37 backend tests passed with 92% statement coverage, 9 frontend tests passed, and a successful Vite production build. Alembic reported no model drift after applying revision `0002`. The reported PDF was re-indexed in place from 38 to 106 chunks. Cold model initialization, re-indexing, and local checks for both list questions took 25.16 seconds. The PDF checksum remained unchanged.
+
 ## Phase 3 verification
 
 | Check | Result |

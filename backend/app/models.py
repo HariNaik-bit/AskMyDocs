@@ -57,6 +57,7 @@ class Document(Base):
     embedding_model: Mapped[str] = mapped_column(String(255))
     chunk_size: Mapped[int]
     chunk_overlap: Mapped[int]
+    extraction_version: Mapped[int] = mapped_column(server_default="0", default=0)
     index_hash: Mapped[str] = mapped_column(String(64))
     uploaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 

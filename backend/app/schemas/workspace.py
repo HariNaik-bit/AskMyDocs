@@ -54,4 +54,4 @@ class Evidence(BaseModel):
 class GeneratedAnswer(BaseModel):
     insufficient: bool
     answer: str = Field(max_length=8000)
-    evidence: list[Evidence] = Field(max_length=15)
+    evidence: list[Evidence] = Field(max_length=32)

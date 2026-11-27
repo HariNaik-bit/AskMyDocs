@@ -39,7 +39,7 @@ def create_app(settings: Settings | None = None, *, encoder=None, generator=None
     app.state.dummy_password_hash = passwords.hash(token_urlsafe(24)) if factory else ""
     app.state.auth_limits = auth.AuthRateLimiter()
     if generator is None:
-        generator = GeminiGenerator(settings.gemini_api_key, settings.gemini_model)
+        generator = GeminiGenerator(settings.gemini_api_key, settings.gemini_model, settings.rag_output_tokens)
     app.state.library = Library(settings, RagEngine(settings, generator, encoder))
     app.include_router(auth.router)
     app.include_router(documents.router)

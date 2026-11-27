@@ -7,12 +7,13 @@ from uuid import UUID, uuid4
 
 import faiss
 import numpy as np
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 
 from app.models import Document, DocumentChunk, User
-from app.rag.index import Chunk, VectorIndex, split_pages
+from app.rag.index import Chunk, VectorIndex, split_structured_pages
 from app.schemas.workspace import DocumentInfo
-from app.services.pdf import InvalidPDF, extract_pages
+from app.services.layout import EXTRACTION_VERSION, extract_structured_pages
+from app.services.pdf import InvalidPDF
 from app.services.storage import LocalStorage
 from app.services.workspace import DocumentLimit, DuplicateDocument
 
@@ -77,8 +78,8 @@ class Library:
             self._check_constraints(db, owner, digest)
             db.rollback()
             self._stage(key, "extracting")
-            pages = extract_pages(content, self.settings.max_pdf_pages)
-            chunks = split_pages(pages, self.settings.chunk_size, self.settings.chunk_overlap)
+            pages = extract_structured_pages(content, self.settings.max_pdf_pages)
+            chunks = split_structured_pages(pages, self.settings.chunk_size, self.settings.chunk_overlap)
             if not chunks:
                 raise InvalidPDF("This PDF has no extractable text. Scanned PDFs require OCR.")
             self._stage(key, "embedding")
@@ -91,7 +92,8 @@ class Library:
             doc = Document(id=document_id, owner_id=owner, original_name=name, storage_id=storage_id,
                            size=len(content), page_count=len(pages), content_hash=digest, chunk_count=len(chunks),
                            embedding_model=self.settings.embedding_model, chunk_size=self.settings.chunk_size,
-                           chunk_overlap=self.settings.chunk_overlap, index_hash=sha256(index).hexdigest())
+                           chunk_overlap=self.settings.chunk_overlap, index_hash=sha256(index).hexdigest(),
+                           extraction_version=EXTRACTION_VERSION)
             db.add(doc)
             db.flush()
             db.add_all(DocumentChunk(document_id=document_id, page=chunk.page, text=chunk.text,
@@ -139,6 +141,10 @@ class Library:
         return [self._load_index(db, doc) for doc in docs]
 
     def _load_index(self, db, doc):
+        if doc.extraction_version < EXTRACTION_VERSION:
+            upgraded = self._upgrade_extraction(db, doc)
+            if upgraded is not None:
+                return upgraded
         rows = db.scalars(select(DocumentChunk).where(DocumentChunk.document_id == doc.id)
                           .order_by(DocumentChunk.position)).all()
         chunks = [Chunk(row.page, row.text) for row in rows]
@@ -162,3 +168,31 @@ class Library:
         self.indexes.write(doc.owner_id, doc.storage_id, payload)
         doc.index_hash = sha256(payload).hexdigest()
         return IndexedDocument(document_info(doc), rebuilt)
+
+    def _upgrade_extraction(self, db, doc):
+        # The caller owns the row lock. A failed transaction keeps the old chunk snapshot;
+        # a mismatched file digest is rebuilt from that committed snapshot on the next read.
+        try:
+            pdf = self.pdfs.read(doc.owner_id, doc.storage_id)
+            pages = extract_structured_pages(pdf, max(doc.page_count, self.settings.max_pdf_pages))
+        except (FileNotFoundError, InvalidPDF):
+            return None
+        chunks = split_structured_pages(pages, self.settings.chunk_size, self.settings.chunk_overlap)
+        if not chunks:
+            return None
+        vectors = np.asarray(self.rag._embed([chunk.text for chunk in chunks]), dtype="<f4")
+        index = VectorIndex(chunks, vectors)
+        payload = faiss.serialize_index(index.index).tobytes()
+        db.execute(delete(DocumentChunk).where(DocumentChunk.document_id == doc.id))
+        db.add_all(DocumentChunk(document_id=doc.id, page=chunk.page, text=chunk.text,
+                                 position=position, vector=vector.tobytes())
+                   for position, (chunk, vector) in enumerate(zip(chunks, vectors, strict=True)))
+        doc.chunk_count = len(chunks)
+        doc.chunk_size = self.settings.chunk_size
+        doc.chunk_overlap = self.settings.chunk_overlap
+        doc.embedding_model = self.settings.embedding_model
+        doc.extraction_version = EXTRACTION_VERSION
+        doc.index_hash = sha256(payload).hexdigest()
+        db.flush()
+        self.indexes.write(doc.owner_id, doc.storage_id, payload)
+        return IndexedDocument(document_info(doc), index)
