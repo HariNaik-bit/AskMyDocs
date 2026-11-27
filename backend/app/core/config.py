@@ -1,14 +1,17 @@
 from pathlib import Path
+from typing import Literal
 
-from pydantic import Field, model_validator
+from pydantic import AliasChoices, Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+DATA_DIRECTORY = Path(__file__).resolve().parents[2] / "data"
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=Path(__file__).resolve().parents[2] / ".env",
         extra="ignore",
         env_file_encoding="utf-8",
+        hide_input_in_errors=True,
     )
 
     gemini_api_key: str = Field(default="", repr=False)
@@ -18,12 +21,28 @@ class Settings(BaseSettings):
     chunk_overlap: int = Field(default=100, ge=0)
     retrieval_count: int = Field(default=5, ge=1, le=15)
     min_similarity: float = Field(default=0.25, ge=0, le=1)
-    max_pdf_mb: int = Field(default=10, ge=1, le=25)
+    max_pdf_mb: int = Field(default=10, ge=1, le=25, validation_alias=AliasChoices("MAX_PDF_MB", "MAX_UPLOAD_SIZE", "max_pdf_mb"))
     max_pdf_pages: int = Field(default=200, ge=1, le=300)
     max_documents: int = Field(default=20, ge=1, le=30)
+    database_url: str = Field(default="", repr=False)
+    jwt_secret_key: str = Field(default="", min_length=0, repr=False)
+    jwt_algorithm: Literal["HS256", "HS384", "HS512"] = "HS256"
+    access_token_expire_minutes: int = Field(default=10, ge=1, le=30)
+    refresh_token_expire_days: int = Field(default=7, ge=1, le=30)
+    refresh_cookie_secure: bool = False
+    jwt_secret_path: Path = DATA_DIRECTORY / ".jwt-secret"
+    pdf_storage_path: Path = DATA_DIRECTORY / "pdf"
+    faiss_storage_path: Path = DATA_DIRECTORY / "faiss"
+    cors_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
+    trusted_hosts: list[str] = ["localhost", "127.0.0.1", "testserver"]
+    chat_context_questions: int = Field(default=3, ge=0, le=10)
 
     @model_validator(mode="after")
     def overlap_fits_chunk(self):
         if self.chunk_overlap >= self.chunk_size:
             raise ValueError("CHUNK_OVERLAP must be smaller than CHUNK_SIZE")
+        if self.jwt_secret_key and len(self.jwt_secret_key.encode()) < 32:
+            raise ValueError("JWT_SECRET_KEY must contain at least 32 bytes")
+        if "*" in self.cors_origins or "*" in self.trusted_hosts:
+            raise ValueError("Use explicit CORS origins and trusted hosts")
         return self
