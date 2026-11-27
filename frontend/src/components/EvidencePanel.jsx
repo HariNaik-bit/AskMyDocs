@@ -1,0 +1,46 @@
+import { ChevronLeft, ChevronRight, FileSearch, Quote, X } from 'lucide-react'
+import { useState } from 'react'
+
+export default function EvidencePanel({ citations, preview, selectPreview, documents }) {
+  const [failedImage, setFailedImage] = useState('')
+  const imageUrl = preview ? `/api/documents/${preview.document_id}/pages/${preview.page}` : ''
+  const document = documents.find(doc => doc.id === preview?.document_id)
+
+  return (
+    <aside className="panel evidence" aria-label="Sources and PDF preview">
+      <div className="panel-title"><FileSearch size={18} /><h2>Evidence</h2></div>
+      {preview && (
+        <section className="preview" aria-label="PDF preview">
+          <div className="preview-head">
+            <strong title={preview.document_name}>{preview.document_name}</strong>
+            <button type="button" className="icon-button" aria-label="Close preview" onClick={() => selectPreview(null)}><X size={17} /></button>
+          </div>
+          {failedImage === imageUrl ? <p role="alert" className="muted">Page preview unavailable.</p> :
+            <img src={imageUrl} alt={`${preview.document_name}, page ${preview.page}`} onError={() => setFailedImage(imageUrl)} />}
+          <div className="pagination">
+            <button type="button" className="icon-button" aria-label="Previous page" disabled={preview.page <= 1} onClick={() => selectPreview({ ...preview, page: preview.page - 1 })}><ChevronLeft size={18} /></button>
+            <span>Page {preview.page}{document && ` / ${document.page_count}`}</span>
+            <button type="button" className="icon-button" aria-label="Next page" disabled={!document || preview.page >= document.page_count} onClick={() => selectPreview({ ...preview, page: preview.page + 1 })}><ChevronRight size={18} /></button>
+          </div>
+        </section>
+      )}
+      {citations.length === 0 && !preview && (
+        <div className="evidence-empty"><div className="empty-icon"><Quote size={21} /></div><h3>Sources appear here</h3><p>Open a PDF for a preview, or ask a question to see the excerpts behind the answer.</p></div>
+      )}
+      <ul className="sources">
+        {citations.map((source, index) => {
+          const available = documents.some(doc => doc.id === source.document_id)
+          return (
+            <li className="source" key={`${source.document_id}-${source.page}-${index}`}>
+              <button type="button" onClick={() => selectPreview(source)} disabled={!available}>
+                <span>{source.document_name}</span><span className="page-chip">p. {source.page}</span>
+              </button>
+              <blockquote>{source.excerpt}</blockquote>
+              {!available && <small>PDF removed from library</small>}
+            </li>
+          )
+        })}
+      </ul>
+    </aside>
+  )
+}

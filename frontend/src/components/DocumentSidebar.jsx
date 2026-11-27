@@ -1,0 +1,58 @@
+import { FileText, Files, Plus, Search, Trash2, Upload } from 'lucide-react'
+import { useRef, useState } from 'react'
+
+export default function DocumentSidebar({ documents, selected, toggle, selectAll, preview, remove, upload, uploadState }) {
+  const picker = useRef(null)
+  const [filter, setFilter] = useState('')
+  const [dragging, setDragging] = useState(false)
+  const visible = documents.filter(doc => doc.name.toLowerCase().includes(filter.toLowerCase()))
+  const allSelected = documents.length > 0 && selected.length === documents.length
+
+  return (
+    <aside className="panel library" aria-label="Document library">
+      <div className="panel-title"><Files size={18} /><h2>Library</h2><span className="count">{documents.length}</span></div>
+      <div
+        className={dragging ? 'dropzone dragging' : 'dropzone'}
+        onDragOver={event => { event.preventDefault(); if (!uploadState) setDragging(true) }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={event => {
+          event.preventDefault()
+          setDragging(false)
+          if (!uploadState) upload(event.dataTransfer.files)
+        }}
+      >
+        <Upload size={20} aria-hidden="true" />
+        <button className="button secondary" type="button" disabled={!!uploadState} onClick={() => picker.current.click()}>
+          <Plus size={16} /> Add PDFs
+        </button>
+        <input ref={picker} type="file" accept="application/pdf,.pdf" multiple hidden onChange={event => {
+          upload(event.target.files)
+          event.target.value = ''
+        }} />
+        <small>or drag and drop here</small>
+      </div>
+      {uploadState && (
+        <div className="upload-progress" role="status">
+          <div>{uploadState.progress < 100 ? 'Uploading' : 'Indexing'} {uploadState.current} of {uploadState.total}</div>
+          <progress aria-label="Upload progress" max={100} value={uploadState.progress < 100 ? uploadState.progress : undefined} />
+          <small>{uploadState.name}</small>
+        </div>
+      )}
+      <label className="filter"><Search size={16} /><input placeholder="Find a PDF" aria-label="Find a PDF" value={filter} onChange={event => setFilter(event.target.value)} /></label>
+      {documents.length > 0 && <label className="scope"><input type="checkbox" checked={allSelected} onChange={event => selectAll(event.target.checked)} /> Select all documents</label>}
+      {visible.length === 0 && <p className="muted sidebar-empty">{documents.length ? 'No PDFs match your search.' : 'Your uploaded PDFs will appear here.'}</p>}
+      <ul className="document-list">
+        {visible.map(doc => (
+          <li key={doc.id} className="document">
+            <input type="checkbox" checked={selected.includes(doc.id)} onChange={() => toggle(doc.id)} aria-label={`Include ${doc.name} in questions`} />
+            <button type="button" className="document-title" onClick={() => preview(doc)} title={doc.name}>
+              <FileText size={16} />
+              <span><strong>{doc.name}</strong><small>{doc.page_count} {doc.page_count === 1 ? 'page' : 'pages'} · {Math.max(1, Math.round(doc.size / 1024))} KB</small></span>
+            </button>
+            <button className="icon-button delete" type="button" title="Remove PDF" aria-label={`Remove ${doc.name}`} onClick={() => remove(doc)}><Trash2 size={15} /></button>
+          </li>
+        ))}
+      </ul>
+    </aside>
+  )
+}
