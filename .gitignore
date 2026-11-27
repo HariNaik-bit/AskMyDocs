@@ -1,0 +1,13 @@
+.env
+.env.*
+!.env.example
+.venv/
+.tools/
+node_modules/
+dist/
+__pycache__/
+.pytest_cache/
+.coverage
+htmlcov/
+coverage/
+*.log

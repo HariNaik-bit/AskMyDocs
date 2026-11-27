@@ -1,0 +1,8 @@
+# Development plan
+
+1. Establish the FastAPI health endpoint, React and Tailwind workspace, local environment examples, and smoke tests.
+2. Implement the PDF-to-answer flow, page-aware chunks, Sentence Transformers, FAISS, Gemini, citation verification, and the interactive chat workspace. Verify locally and request approval.
+3. Add PostgreSQL migrations, per-user document and conversation storage, JWT authentication, profile management, persistent indexes, and semantic search.
+4. Add OCR, summarization, comparison, focused tool routing, keyword and question generation, conversation export, and stronger grounding checks.
+5. Build a 50-question benchmark, run real-model evaluation, report latency and coverage, and harden the application.
+6. Add Docker, GitHub Actions, deployment configuration, and the final documentation and portfolio material. GitHub pushes and external deployment require approval.
