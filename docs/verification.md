@@ -29,6 +29,41 @@ The first run downloads the public MiniLM model. The cached smoke case passed wi
 
 During verification, Windows Application Control intermittently blocked native extensions. The final backend run passed with the workspace virtual environment and the pinned SciPy version.
 
+## Phase 2 live verification
+
+### Upload diagnosis
+
+The API already running on port 8000 returned one indexed PDF with 87 pages, 301 chunks, and 3,333,233 bytes. The original upload request's exact duration was unavailable. The frontend listener was unavailable during the first probe. It was relaunched on port 5173 and both the app and its health proxy returned HTTP 200.
+
+An isolated benchmark used PyMuPDF, LangChain chunking, real MiniLM embeddings from the workspace Hugging Face cache, and FAISS. The cold embedding measurement includes Python imports, model initialization, and first inference.
+
+| Synthetic PDF | Pages | Chunks | Extraction and splitting | Embedding | FAISS | Total |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| First upload in the process | 2 | 2 | 0.018 s | 37.258 s | 0.001 s | 37.277 s |
+| Same size with model loaded | 2 | 2 | 0.003 s | 0.012 s | 0.001 s | 0.016 s |
+| Larger PDF with model loaded | 80 | 160 | 0.441 s | 1.899 s | <0.001 s | 2.340 s |
+
+The live RAG run measured HTTP upload times of 38.352 s for the first two-page PDF and 0.122 s for the second three-page PDF. The previous UI used a single “Indexing” label for all server work. The current UI reports queued, extracting, embedding, and indexing stages. Only transfer progress has a measured percentage.
+
+### Live Gemini checks
+
+The configured key successfully looked up `gemini-3.8-flash`. Three generation attempts returned upstream server errors. `gemini-3.5-flash-lite` completed the live checks and became the configured default. Only synthetic excerpts were sent. Each successful cited answer was compared against the expected answer, PDF filename, page number, and source text.
+
+| Check | Retrieval | Gemini | Total | Result |
+| --- | ---: | ---: | ---: | --- |
+| Observatory opening time | 64.92 ms | 3053.31 ms | 3124 ms | Correct, `northstar.pdf` p. 2 |
+| Follow-up closing time | 86.01 ms | 2023.23 ms | 2115 ms | Correct, `northstar.pdf` p. 2 |
+| Museum ticket price with injected instructions | 73.94 ms | 2432.64 ms | 2513 ms | Correct, `southbridge.pdf` p. 3 |
+| Unrelated question | 108.82 ms | 0 ms | 115 ms | Exact fallback, zero citations |
+
+The isolated application also verified separate uploads in one library, document selection, duplicate rejection, PNG previews for the cited pages and deletion. Both synthetic documents were removed from the isolated workspace. The original running backend was kept in place so its in-memory PDF stayed available. Restarting it loads the updated model and upload status API, after which PDFs can be uploaded again.
+
+### Regression and security checks
+
+- Backend suite with real MiniLM enabled passed 24 tests with 94% statement coverage. Automated Gemini tests used mocks.
+- Frontend passed 5 tests, including citation page navigation with mocked responses and upload-stage presentation. The production build succeeded.
+- `backend/.env` was ignored and untracked. The configured key was absent from the tracked files, scanned Git history, and the built frontend. Checks emitted counts only.
+
 ## Benchmark status
 
-No Gemini API key was available during verification. Live answer accuracy, citation accuracy, groundedness, Recall@K, and average and P95 end-to-end latency remain unmeasured. Code coverage describes the exercised statements. The 50-question dataset and measured model benchmark are scheduled for Phase 5.
+The live smoke test verified three expected answers and three returned citations. Overall accuracy, groundedness, Recall@K, and average and P95 end-to-end latency remain unmeasured. The 50-question benchmark is scheduled for Phase 5.

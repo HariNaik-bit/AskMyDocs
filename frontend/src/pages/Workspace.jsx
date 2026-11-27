@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { CircleCheck, Files, Moon, Sun, X } from 'lucide-react'
 import ChatPanel from '../components/ChatPanel'
 import DocumentSidebar from '../components/DocumentSidebar'
@@ -13,6 +13,8 @@ export default function Workspace() {
   const [turns, setTurns] = useState([])
   const [question, setQuestion] = useState('')
   const [busy, setBusy] = useState(false)
+  const uploading = useRef(false)
+  const asking = useRef(false)
   const [citations, setCitations] = useState([])
   const [preview, setPreview] = useState(null)
   const [toast, setToast] = useState(null)
@@ -49,15 +51,16 @@ export default function Workspace() {
 
   async function upload(files) {
     const queue = Array.from(files)
-    if (!queue.length || uploadState) return
+    if (!queue.length || uploading.current) return
+    uploading.current = true
     const failures = []
     let added = 0
     for (const [index, file] of queue.entries()) {
-      const progress = { name: file.name, current: index + 1, total: queue.length, progress: 0 }
+      const progress = { name: file.name, current: index + 1, total: queue.length, stage: 'uploading' }
       setUploadState(progress)
       try {
         if (!file.name.toLowerCase().endsWith('.pdf')) throw new Error('Choose a PDF file.')
-        const doc = await uploadPdf(file, value => setUploadState({ ...progress, progress: value }))
+        const doc = await uploadPdf(file, status => setUploadState({ ...progress, ...status }))
         setDocuments(items => [...items, doc])
         setSelected(ids => [...ids, doc.id])
         added++
@@ -65,6 +68,7 @@ export default function Workspace() {
         failures.push(`${file.name} — ${error.message}`)
       }
     }
+    uploading.current = false
     setUploadState(null)
     const success = added ? `${added} ${added === 1 ? 'PDF' : 'PDFs'} indexed. ` : ''
     notify(success + failures.join(' '), failures.length > 0)
@@ -89,11 +93,12 @@ export default function Workspace() {
   }
 
   async function ask(regenerate = false) {
-    if (busy) return
+    if (asking.current) return
     const prior = regenerate ? turns.slice(0, -1) : turns
     const userQuestion = regenerate ? turns.at(-1)?.question : question.trim()
     const documentIds = regenerate ? turns.at(-1)?.documentIds : selected
     if (!userQuestion || !documentIds?.length) return
+    asking.current = true
     setBusy(true)
     try {
       const result = await request('/api/chat/ask', {
@@ -111,6 +116,7 @@ export default function Workspace() {
     } catch (error) {
       notify(error.message, true)
     } finally {
+      asking.current = false
       setBusy(false)
     }
   }

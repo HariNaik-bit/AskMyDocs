@@ -6,6 +6,7 @@ The Vite development proxy forwards `/api` and `/health` to FastAPI on port 8000
 | --- | --- | --- |
 | GET | `/health` | Process health |
 | POST | `/api/documents/upload?filename=example.pdf` | Stream and index a single PDF, returning metadata |
+| GET | `/api/documents/uploads/{upload_id}` | Report the active processing stage for a client-supplied upload UUID |
 | GET | `/api/documents` | List indexed PDFs |
 | GET | `/api/documents/{id}` | Look up PDF metadata |
 | GET | `/api/documents/{id}/pages/{page}` | Render a one-based PDF page as PNG |
@@ -13,6 +14,8 @@ The Vite development proxy forwards `/api` and `/health` to FastAPI on port 8000
 | POST | `/api/chat/ask` | Send a JSON question with optional document IDs and previous questions |
 
 The upload body is the PDF itself with `Content-Type: application/pdf`. The frontend uploads each file in a batch separately so one failure leaves the other files usable.
+
+The optional `upload_id` query parameter lets clients poll for `queued`, `extracting`, `embedding`, or `indexing`. The status endpoint returns 404 before server processing starts and after it finishes. The original upload response gives the final result.
 
 ```powershell
 $pdf = Invoke-RestMethod -Uri 'http://127.0.0.1:8000/api/documents/upload?filename=sample.pdf' -Method Post -ContentType 'application/pdf' -InFile '.\sample.pdf'

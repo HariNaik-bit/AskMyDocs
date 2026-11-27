@@ -10,6 +10,8 @@ This checkpoint is a **single-user local prototype**. PDFs and FAISS indexes liv
 
 Questions, recent questions and selected excerpts may be sent to Google Gemini. Use documents you are authorized to share with the provider. The first upload downloads the configured public embedding model if it is absent from the local cache.
 
+The first upload after starting the API also loads the embedding model into memory. The upload bar measures transferred bytes. Once the file is sent, the library shows the active server stage with an indeterminate indicator. A restart clears the current in-memory PDF library.
+
 ## Architecture
 
 ```mermaid
@@ -41,6 +43,8 @@ if (-not (Test-Path backend\.env)) { Copy-Item backend\.env.example backend\.env
 ```
 
 Set `GEMINI_API_KEY` in `backend\.env` with a [Google AI Studio API key](https://aistudio.google.com/apikey). The key stays on the backend. The health endpoint, uploads, and previews work without a key. Generating a live Gemini answer requires a key with access to the configured model.
+
+The verified default is `gemini-3.5-flash-lite`. Changing `GEMINI_MODEL` takes effect when the API restarts.
 
 Open two PowerShell terminals from the repository root.
 

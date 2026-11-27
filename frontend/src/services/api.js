@@ -8,17 +8,42 @@ export async function request(path, options) {
   return body
 }
 
-export function uploadPdf(file, onProgress) {
+export function uploadPdf(file, onStatus) {
   return new Promise((resolve, reject) => {
+    const uploadId = crypto.randomUUID()
+    const monitor = new AbortController()
+    let timer
     const xhr = new XMLHttpRequest()
-    xhr.open('POST', `/api/documents/upload?filename=${encodeURIComponent(file.name)}`)
+    xhr.open('POST', `/api/documents/upload?${new URLSearchParams({ filename: file.name, upload_id: uploadId })}`)
     xhr.setRequestHeader('Content-Type', 'application/pdf')
     xhr.responseType = 'json'
     xhr.timeout = 300000
     xhr.upload.onprogress = event => {
-      if (event.lengthComputable) onProgress(Math.round(event.loaded * 100 / event.total))
+      if (event.lengthComputable && event.total > 0) {
+        onStatus({ stage: 'uploading', progress: Math.floor(event.loaded * 100 / event.total) })
+      }
     }
-    xhr.upload.onload = () => onProgress(100)
+    async function pollStage() {
+      try {
+        const response = await fetch(`/api/documents/uploads/${uploadId}`, { signal: monitor.signal, cache: 'no-store' })
+        if (response.ok) {
+          const { stage } = await response.json()
+          if (!monitor.signal.aborted) onStatus({ stage })
+        }
+      } catch {
+        // The upload response remains authoritative if a status request fails.
+      } finally {
+        if (!monitor.signal.aborted) timer = setTimeout(pollStage, 750)
+      }
+    }
+    xhr.upload.onload = () => {
+      onStatus({ stage: 'processing' })
+      pollStage()
+    }
+    xhr.onloadend = () => {
+      monitor.abort()
+      clearTimeout(timer)
+    }
     xhr.onload = () => {
       if (xhr.status === 201 && xhr.response) resolve(xhr.response)
       else reject(new Error(xhr.response?.detail ?? 'The PDF could not be uploaded.'))

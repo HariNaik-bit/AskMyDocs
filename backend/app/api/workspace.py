@@ -23,7 +23,8 @@ def documents(request: Request):
         "application/pdf": {"schema": {"type": "string", "format": "binary"}},
     }}},
 )
-async def upload(request: Request, filename: Annotated[str, Query(min_length=5, max_length=255)]):
+async def upload(request: Request, filename: Annotated[str, Query(min_length=5, max_length=255)],
+                 upload_id: UUID | None = None):
     name = filename.replace("\\", "/").rsplit("/", 1)[-1].strip()
     if not name.lower().endswith(".pdf") or len(name) <= 4 or any(ord(c) < 32 for c in name):
         raise HTTPException(422, "Provide a valid .pdf filename.")
@@ -36,13 +37,22 @@ async def upload(request: Request, filename: Annotated[str, Query(min_length=5, 
             raise HTTPException(413, f"PDFs must be at most {request.app.state.settings.max_pdf_mb} MB.")
         data.extend(block)
     try:
-        return await run_in_threadpool(request.app.state.workspace.upload, name, bytes(data))
+        return await run_in_threadpool(request.app.state.workspace.upload, name, bytes(data), upload_id)
     except InvalidPDF as error:
         raise HTTPException(422, str(error)) from error
     except (DuplicateDocument, DocumentLimit) as error:
         raise HTTPException(409, str(error)) from error
     except IndexUnavailable as error:
         raise HTTPException(503, str(error)) from error
+
+
+@router.get("/documents/uploads/{upload_id}")
+def upload_status(upload_id: UUID, request: Request):
+    try:
+        stage = request.app.state.workspace.upload_status(upload_id)
+    except KeyError as error:
+        raise HTTPException(404, "No active upload found.") from error
+    return {"stage": stage}
 
 
 def get_document(request: Request, document_id: UUID):

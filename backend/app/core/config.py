@@ -12,7 +12,7 @@ class Settings(BaseSettings):
     )
 
     gemini_api_key: str = Field(default="", repr=False)
-    gemini_model: str = "gemini-3.8-flash"
+    gemini_model: str = "gemini-3.5-flash-lite"
     embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2"
     chunk_size: int = Field(default=700, ge=100, le=2000)
     chunk_overlap: int = Field(default=100, ge=0)

@@ -2,7 +2,7 @@ import json
 
 from google import genai
 from google.genai import errors, types
-from httpx import RequestError
+from httpx import RequestError, TimeoutException
 from pydantic import ValidationError
 
 from app.schemas.workspace import GeneratedAnswer
@@ -32,7 +32,8 @@ class GeminiGenerator:
         if not self.key:
             raise ProviderUnavailable("Configure GEMINI_API_KEY in backend/.env and restart the API.")
         try:
-            with genai.Client(api_key=self.key, http_options=types.HttpOptions(timeout=40000)) as client:
+            options = types.HttpOptions(timeout=40000, retry_options=types.HttpRetryOptions(attempts=1))
+            with genai.Client(api_key=self.key, http_options=options) as client:
                 response = client.models.generate_content(
                     model=self.model,
                     contents=json.dumps(payload, ensure_ascii=False),
@@ -47,5 +48,28 @@ class GeminiGenerator:
                 return GeneratedAnswer.model_validate_json(response.text) if response.text else None
         except ValidationError:
             return None
-        except (errors.APIError, RequestError, OSError, RuntimeError, ValueError) as error:
-            raise ProviderUnavailable("Gemini could not answer. Check the model, API key, or quota and retry.") from error
+        except errors.APIError as error:
+            raise ProviderUnavailable(provider_error_message(error)) from None
+        except TimeoutException:
+            raise ProviderUnavailable("Gemini took too long to respond. Try your question again.") from None
+        except (RequestError, OSError):
+            raise ProviderUnavailable("Could not reach Gemini. Check your connection and try again.") from None
+        except (RuntimeError, ValueError):
+            raise ProviderUnavailable("Gemini could not process the request. Check the configuration and try again.") from None
+
+
+def provider_error_message(error: errors.APIError) -> str:
+    details = error.details if isinstance(error.details, dict) else {}
+    nested = details.get("error", {})
+    reasons = nested.get("details", []) if isinstance(nested, dict) else []
+    invalid_key = any(isinstance(detail, dict) and detail.get("reason") == "API_KEY_INVALID"
+                      for detail in reasons)
+    if error.code in (401, 403) or invalid_key:
+        return "Gemini rejected the API key or its permissions. Check backend/.env and restart the API."
+    if error.code == 404:
+        return "The configured Gemini model is unavailable. Check GEMINI_MODEL and restart the API."
+    if error.code == 429:
+        return "Gemini quota or rate limit reached. Check your quota or try again later."
+    if error.code >= 500:
+        return "Gemini is temporarily unavailable. Try again later."
+    return "Gemini rejected the request. Check the model configuration and try again."

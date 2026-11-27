@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 from google.genai import errors
+from httpx import ConnectError, ReadTimeout
 
 from app.rag.gemini import GeminiGenerator, ProviderUnavailable, SYSTEM_INSTRUCTION
 from app.schemas.workspace import GeneratedAnswer
@@ -39,3 +40,22 @@ def test_sdk_provider_failure_is_sanitized(monkeypatch):
     with pytest.raises(ProviderUnavailable) as caught:
         GeminiGenerator("test-key", "test-model").generate({"question": "Example"})
     assert "sensitive provider detail" not in str(caught.value)
+
+
+@pytest.mark.parametrize(("failure", "message"), [
+    (errors.APIError(400, {"error": {"details": [{"reason": "API_KEY_INVALID"}]}}), "API key"),
+    (errors.APIError(403, {"error": {}}), "permissions"),
+    (errors.APIError(404, {"error": {}}), "model is unavailable"),
+    (errors.APIError(429, {"error": {}}), "quota"),
+    (errors.APIError(503, {"error": {}}), "temporarily unavailable"),
+    (ConnectError("private URL"), "Check your connection"),
+    (ReadTimeout("private URL"), "took too long"),
+])
+def test_provider_errors_have_actionable_public_messages(monkeypatch, failure, message):
+    def generate_content(**kwargs):
+        raise failure
+
+    client = SimpleNamespace(models=SimpleNamespace(generate_content=generate_content))
+    monkeypatch.setattr("app.rag.gemini.genai.Client", lambda **kwargs: nullcontext(client))
+    with pytest.raises(ProviderUnavailable, match=message):
+        GeminiGenerator("test-key", "test-model").generate({})

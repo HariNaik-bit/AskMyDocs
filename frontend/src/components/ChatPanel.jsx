@@ -54,7 +54,7 @@ export default function ChatPanel({ turns, question, setQuestion, ask, regenerat
       </div>
       <form className="composer" onSubmit={event => { event.preventDefault(); ask() }}>
         <div className="composer-input">
-          <textarea aria-label="Ask about your PDFs" placeholder="Ask about your PDFs…" value={question} onChange={event => setQuestion(event.target.value)} rows={2} maxLength={2000} />
+          <textarea aria-label="Ask about your PDFs" placeholder="Ask a question about your PDFs..." value={question} onChange={event => setQuestion(event.target.value)} rows={2} maxLength={2000} />
           <button type="submit" className="button primary send" aria-label="Send question" disabled={busy || !question.trim() || selectedCount === 0}><ArrowUp size={21} /></button>
         </div>
         <div className="composer-meta"><span>{selectedCount} {selectedCount === 1 ? 'PDF' : 'PDFs'} selected</span><span>Questions and relevant PDF excerpts may be sent to Google Gemini.</span></div>

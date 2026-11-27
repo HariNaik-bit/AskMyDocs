@@ -1,6 +1,15 @@
 import { FileText, Files, Plus, Search, Trash2, Upload } from 'lucide-react'
 import { useRef, useState } from 'react'
 
+const stageLabels = {
+  uploading: 'Uploading',
+  processing: 'Waiting for server',
+  queued: 'Queued for processing',
+  extracting: 'Extracting PDF text',
+  embedding: 'Generating embeddings',
+  indexing: 'Building search index',
+}
+
 export default function DocumentSidebar({ documents, selected, toggle, selectAll, preview, remove, upload, uploadState }) {
   const picker = useRef(null)
   const [filter, setFilter] = useState('')
@@ -33,12 +42,13 @@ export default function DocumentSidebar({ documents, selected, toggle, selectAll
       </div>
       {uploadState && (
         <div className="upload-progress" role="status">
-          <div>{uploadState.progress < 100 ? 'Uploading' : 'Indexing'} {uploadState.current} of {uploadState.total}</div>
-          <progress aria-label="Upload progress" max={100} value={uploadState.progress < 100 ? uploadState.progress : undefined} />
+          <div>{stageLabels[uploadState.stage] ?? 'Processing'} · {uploadState.current} of {uploadState.total}</div>
+          <progress aria-label={uploadState.stage === 'uploading' ? 'Upload progress' : 'PDF processing'} max={100} value={uploadState.stage === 'uploading' ? uploadState.progress : undefined} />
           <small>{uploadState.name}</small>
+          {uploadState.stage === 'embedding' && <small>The first PDF may need time to load the embedding model.</small>}
         </div>
       )}
-      <label className="filter"><Search size={16} /><input placeholder="Find a PDF" aria-label="Find a PDF" value={filter} onChange={event => setFilter(event.target.value)} /></label>
+      <label className="filter"><Search size={16} /><input placeholder="Search uploaded documents..." aria-label="Search uploaded documents" value={filter} onChange={event => setFilter(event.target.value)} /></label>
       {documents.length > 0 && <label className="scope"><input type="checkbox" checked={allSelected} onChange={event => selectAll(event.target.checked)} /> Select all documents</label>}
       {visible.length === 0 && <p className="muted sidebar-empty">{documents.length ? 'No PDFs match your search.' : 'Your uploaded PDFs will appear here.'}</p>}
       <ul className="document-list">
