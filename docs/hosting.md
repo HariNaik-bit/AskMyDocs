@@ -1,6 +1,6 @@
 # Backend hosting options
 
-Reviewed November 28, 2026. Start validation with one worker, 2 vCPUs, 2 GiB RAM and a durable volume. The 584 MiB warm Windows working set excludes the OCR child and PostgreSQL. Linux minimum requirements remain unmeasured.
+For the current zero-budget, card-free decision, use the [Windows hosting runbook](local-funnel-deployment.md). The comparison below records the earlier provider options. The [Linux reference and Render cap report](render-free-evaluation.md) contains the measured OCR-inclusive results.
 
 | Provider | Resource and cost fit | Constraints |
 | --- | --- | --- |
