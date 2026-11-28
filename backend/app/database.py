@@ -21,6 +21,7 @@ def postgres_url(value: str):
 
 def session_factory(value: str):
     engine = create_engine(postgres_url(value), pool_pre_ping=True, hide_parameters=True,
+                           pool_size=5, max_overflow=2, pool_timeout=5, pool_recycle=300,
                            connect_args={"connect_timeout": 5})
     return sessionmaker(engine, expire_on_commit=False)
 

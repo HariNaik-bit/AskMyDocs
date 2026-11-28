@@ -59,6 +59,14 @@ def limit(request, operation, quota=15):
     request.app.state.auth_limits.check((ip, operation), quota)
 
 
+def limit_ai(request, owner):
+    settings = request.app.state.settings
+    if settings.app_env == "production":
+        limiter = request.app.state.ai_limits
+        limiter.check(owner, settings.ai_requests_per_minute)
+        limiter.check("global", settings.ai_requests_global_per_minute)
+
+
 def unauthorized(detail="Sign in to continue."):
     return HTTPException(401, detail, headers={"WWW-Authenticate": "Bearer"})
 

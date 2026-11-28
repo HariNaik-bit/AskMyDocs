@@ -51,8 +51,9 @@ def split_structured_pages(pages, size: int, overlap: int) -> list[Chunk]:
 
 
 class SentenceEncoder:
-    def __init__(self, model_name: str):
+    def __init__(self, model_name: str, revision: str | None = None):
         self.model_name = model_name
+        self.revision = revision
         self.model = None
         self.lock = Lock()
 
@@ -61,7 +62,8 @@ class SentenceEncoder:
             if self.model is None:
                 from sentence_transformers import SentenceTransformer
 
-                self.model = SentenceTransformer(self.model_name, device="cpu", trust_remote_code=False)
+                self.model = SentenceTransformer(self.model_name, device="cpu", trust_remote_code=False,
+                                                 revision=self.revision)
             return self.model.encode(texts, convert_to_numpy=True, show_progress_bar=False)
 
 

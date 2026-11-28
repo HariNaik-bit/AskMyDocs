@@ -4,7 +4,7 @@ from uuid import UUID
 from fastapi import APIRouter, HTTPException, Path, Query, Request, Response
 from starlette.concurrency import run_in_threadpool
 
-from app.api.auth import CurrentUser, Db
+from app.api.auth import CurrentUser, Db, limit_ai
 from app.api.uploads import read_pdf_upload
 from app.models import Document, Operation
 from app.schemas.workspace import Answer, AskRequest, Citation, DocumentInfo, SearchRequest
@@ -29,8 +29,11 @@ def list_documents(request: Request, user: CurrentUser, db: Db):
              }}})
 async def upload(request: Request, user: CurrentUser, db: Db,
                  filename: Annotated[str, Query(min_length=5, max_length=255)], upload_id: UUID | None = None):
-    name, data = await read_pdf_upload(request, filename)
+    slots = request.app.state.upload_slots
+    if not slots.acquire(blocking=False):
+        raise HTTPException(429, "PDF processing is busy. Try again shortly.", headers={"Retry-After": "5"})
     try:
+        name, data = await read_pdf_upload(request, filename)
         return await run_in_threadpool(request.app.state.library.upload, db, user.id, name, data, upload_id)
     except InvalidPDF as error:
         raise HTTPException(422, str(error)) from None
@@ -40,6 +43,8 @@ async def upload(request: Request, user: CurrentUser, db: Db,
         raise HTTPException(503, str(error)) from None
     except OSError:
         raise HTTPException(503, "PDF storage is temporarily unavailable.") from None
+    finally:
+        slots.release()
 
 
 @router.get("/uploads/{upload_id}")
@@ -67,6 +72,8 @@ def search(body: SearchRequest, request: Request, user: CurrentUser, db: Db):
 def run_tool(body, request, user, db, tool, ids=None):
     library = request.app.state.library
     owner = user.id
+    if tool in {"summary", "comparison"}:
+        limit_ai(request, owner)
     try:
         documents = library.load_indexes(db, owner, ids if ids is not None else body.document_ids)
         db.commit()

@@ -74,7 +74,7 @@ export default function ChatPanel({ turns, question, setQuestion, ask, regenerat
           <button type="submit" className="button primary send" aria-label="Send question" disabled={busy || !question.trim() ||
             selectedCount < (options?.tool === 'comparison' ? 2 : 1)}><ArrowUp size={21} /></button>
         </div>
-        <div className="composer-meta"><span>{selectedCount} {selectedCount === 1 ? 'PDF' : 'PDFs'} selected</span><span>Questions and relevant PDF excerpts may be sent to Google Gemini.</span></div>
+        <div className="composer-meta"><span>{selectedCount} {selectedCount === 1 ? 'PDF' : 'PDFs'} selected</span><span>Questions and relevant PDF excerpts may be sent to Google Gemini. Use public or synthetic files for the demo and verify important answers against their sources.</span></div>
       </form>
     </section>
   )

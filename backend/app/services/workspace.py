@@ -29,7 +29,8 @@ class RagEngine:
     def __init__(self, settings: Settings, generator, encoder=None):
         self.settings = settings
         self.generator = generator
-        self.encoder = encoder if encoder is not None else SentenceEncoder(settings.embedding_model)
+        self.encoder = encoder if encoder is not None else SentenceEncoder(settings.embedding_model,
+                                                                            settings.embedding_revision)
         self._slots = BoundedSemaphore(2)
 
     def _embed(self, texts):
@@ -138,12 +139,13 @@ class RagEngine:
             if generated.insufficient or not generated.answer.strip():
                 break
             start = perf_counter()
-            citations = verified_citations(generated.evidence, hits, answer=generated.answer)
-            support = assess(generated.answer, citations, payload["question"],
+            candidate = normalize_source_markers(generated.answer, {item.source_id for item in generated.evidence})
+            citations = verified_citations(generated.evidence, hits, answer=candidate) if candidate else []
+            support = assess(candidate, citations, payload["question"],
                              labels if payload.get("response_mode") == "comparison" else None)
             verification += (perf_counter() - start) * 1000
             if citations and support != "insufficient":
-                answer = generated.answer.strip()
+                answer = candidate.strip()
                 if support == "partial" and allow_retry:
                     answer = "Some claims have limited supporting evidence.\n\n" + answer
                 break
@@ -157,6 +159,16 @@ class RagEngine:
 
     def search(self, question, documents):
         return retrieve(self.settings, self._embed, question, [], documents, semantic_only=True).hits
+
+
+def normalize_source_markers(answer: str, sources: set[int]) -> str:
+    # Only standalone model-emitted source markers, never markdown links or numbered lists.
+    marker = re.compile(r"(?<!\[)\[(\d+)\](?![\[(])")
+    matches = list(marker.finditer(answer))
+    source_labels = {str(source) for source in sources}
+    if any(match[1] not in source_labels for match in matches):
+        return ""
+    return re.sub(r"[ \t]+([.,;:!?])", r"\1", marker.sub("", answer))
 
 
 def verified_citations(evidence, hits: list[tuple[DocumentInfo, Chunk]], *, answer="") -> list[Citation]:

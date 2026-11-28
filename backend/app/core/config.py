@@ -1,5 +1,6 @@
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlsplit
 
 from pydantic import AliasChoices, Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -15,8 +16,13 @@ class Settings(BaseSettings):
     )
 
     gemini_api_key: str = Field(default="", repr=False)
+    app_env: Literal["development", "production"] = "development"
+    ai_requests_per_minute: int = Field(default=12, ge=1, le=120)
+    ai_requests_global_per_minute: int = Field(default=30, ge=1, le=240)
+    concurrent_uploads: int = Field(default=2, ge=1, le=8)
     gemini_model: str = "gemini-3.5-flash-lite"
     embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2"
+    embedding_revision: str | None = None
     chunk_size: int = Field(default=700, ge=100, le=2000)
     chunk_overlap: int = Field(default=100, ge=0)
     retrieval_count: int = Field(default=5, ge=1, le=15)
@@ -61,4 +67,21 @@ class Settings(BaseSettings):
             raise ValueError("JWT_SECRET_KEY must contain at least 32 bytes")
         if "*" in self.cors_origins or "*" in self.trusted_hosts:
             raise ValueError("Use explicit CORS origins and trusted hosts")
+        if self.app_env == "production":
+            from app.database import postgres_url
+
+            if (not self.database_url or not self.gemini_api_key or len(self.jwt_secret_key) < 43
+                    or len(set(self.jwt_secret_key)) < 16):
+                raise ValueError("Production requires DATABASE_URL, GEMINI_API_KEY and a random JWT_SECRET_KEY")
+            if not self.refresh_cookie_secure:
+                raise ValueError("Production requires REFRESH_COOKIE_SECURE=true")
+            if postgres_url(self.database_url).query.get("sslmode") != "verify-full":
+                raise ValueError("Production requires PostgreSQL TLS with sslmode=verify-full")
+            if not self.cors_origins or any(
+                (url := urlsplit(origin)).scheme != "https" or not url.hostname or url.username
+                or url.path or url.query or url.fragment or "*" in origin for origin in self.cors_origins
+            ):
+                raise ValueError("Production requires exact HTTPS CORS origins")
+            if not self.trusted_hosts or any("*" in host for host in self.trusted_hosts):
+                raise ValueError("Production requires explicit trusted hostnames")
         return self

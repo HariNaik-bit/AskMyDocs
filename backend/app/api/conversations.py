@@ -12,7 +12,7 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy import delete, func, select
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.api.auth import CurrentUser, Db
+from app.api.auth import CurrentUser, Db, limit_ai
 from app.models import CitationRecord, Conversation, Document, Message, Operation, User, utcnow
 from app.rag.gemini import ProviderUnavailable
 from app.rag.tools import select_tool
@@ -185,6 +185,7 @@ def answer_question(body, request, owner, db, *, progress=None, cancelled=None):
     library = request.app.state.library
     if result := replay(db, owner, body):
         return result
+    limit_ai(request, owner)
     conversation_id, revision, replace_id, position, question, ids, recent = prepare_question(
         db, owner, body, request.app.state.settings.chat_context_questions)
     control_keys = {"tool", "summary_format", "page_from", "page_to", "criteria",
