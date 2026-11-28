@@ -1,0 +1,855 @@
+[
+  {
+    "dataset": "phase5-v1",
+    "date": "2026-11-28T10:14:41.091806+00:00",
+    "mode": "live",
+    "model": "gemini-3.5-flash-lite",
+    "revision": "phase4-baseline",
+    "summary": {
+      "n": 10,
+      "selected": 10,
+      "completion": 1.0,
+      "execution_errors": 0,
+      "strict_accuracy": 0.7,
+      "partial_credit": 0.7,
+      "answerable_accuracy": 0.625,
+      "abstention_accuracy": 1.0,
+      "incorrect_refusal_rate": 0.375,
+      "citation_correctness": 1.0,
+      "citation_completeness": 0.5384615384615384,
+      "citation_f1": 0.7000000000000001,
+      "citation_provenance": 1.0,
+      "unsupported_claim_rate": null,
+      "human_review": 2,
+      "per_category": {
+        "comparison": {
+          "n": 1,
+          "strict_accuracy": 1
+        },
+        "factual": {
+          "n": 1,
+          "strict_accuracy": 1
+        },
+        "follow_up": {
+          "n": 1,
+          "strict_accuracy": 1
+        },
+        "list": {
+          "n": 1,
+          "strict_accuracy": 0
+        },
+        "multi_page": {
+          "n": 1,
+          "strict_accuracy": 1
+        },
+        "numeric": {
+          "n": 1,
+          "strict_accuracy": 1
+        },
+        "ocr": {
+          "n": 1,
+          "strict_accuracy": 0
+        },
+        "summary": {
+          "n": 1,
+          "strict_accuracy": 0
+        },
+        "unanswerable": {
+          "n": 2,
+          "strict_accuracy": 1
+        }
+      },
+      "support": {
+        "supported": 5,
+        "unavailable": 1,
+        "insufficient": 4
+      },
+      "retrieval": {
+        "adaptive": {
+          "precision": 0.875,
+          "recall": 1.0,
+          "rr": 1.0,
+          "hit": 1.0
+        },
+        "hybrid@10": {
+          "precision": 0.15,
+          "recall": 1.0,
+          "rr": 1.0,
+          "hit": 1.0
+        },
+        "hybrid@15": {
+          "precision": 0.1,
+          "recall": 1.0,
+          "rr": 1.0,
+          "hit": 1.0
+        },
+        "hybrid@3": {
+          "precision": 0.5,
+          "recall": 1.0,
+          "rr": 1.0,
+          "hit": 1.0
+        },
+        "hybrid@5": {
+          "precision": 0.3,
+          "recall": 1.0,
+          "rr": 1.0,
+          "hit": 1.0
+        },
+        "lexical@10": {
+          "precision": 0.15,
+          "recall": 1.0,
+          "rr": 0.9375,
+          "hit": 1.0
+        },
+        "lexical@15": {
+          "precision": 0.1,
+          "recall": 1.0,
+          "rr": 0.9375,
+          "hit": 1.0
+        },
+        "lexical@3": {
+          "precision": 0.5,
+          "recall": 1.0,
+          "rr": 0.9375,
+          "hit": 1.0
+        },
+        "lexical@5": {
+          "precision": 0.3,
+          "recall": 1.0,
+          "rr": 0.9375,
+          "hit": 1.0
+        },
+        "semantic@10": {
+          "precision": 0.15,
+          "recall": 1.0,
+          "rr": 0.9375,
+          "hit": 1.0
+        },
+        "semantic@15": {
+          "precision": 0.1,
+          "recall": 1.0,
+          "rr": 0.9375,
+          "hit": 1.0
+        },
+        "semantic@3": {
+          "precision": 0.5,
+          "recall": 1.0,
+          "rr": 0.9375,
+          "hit": 1.0
+        },
+        "semantic@5": {
+          "precision": 0.3,
+          "recall": 1.0,
+          "rr": 0.9375,
+          "hit": 1.0
+        }
+      },
+      "latency": {
+        "n": 10,
+        "min": 0.10249996557831764,
+        "max": 3108.1554000265896,
+        "mean": 1883.7300499901175,
+        "median": 2030.0213500158861,
+        "p95": 3108.1554000265896
+      },
+      "factual_latency": {
+        "n": 1,
+        "min": 3108.1554000265896,
+        "max": 3108.1554000265896,
+        "mean": 3108.1554000265896,
+        "median": 3108.1554000265896,
+        "p95": 3108.1554000265896
+      },
+      "generation_latency": {
+        "n": 8,
+        "min": 1813.81,
+        "max": 3081.4,
+        "mean": 2341.155,
+        "median": 2342.46,
+        "p95": 3081.4
+      },
+      "verification_latency": {
+        "n": 8,
+        "min": 0.0,
+        "max": 1.54,
+        "mean": 0.31875,
+        "median": 0.095,
+        "p95": 1.54
+      }
+    }
+  },
+  {
+    "dataset": "phase5-v1",
+    "date": "2026-11-28T10:14:23.494831+00:00",
+    "mode": "mocked",
+    "model": "gemini-3.5-flash-lite",
+    "revision": "phase4-baseline",
+    "summary": {
+      "n": 50,
+      "selected": 50,
+      "completion": 1.0,
+      "execution_errors": 0,
+      "strict_accuracy": 0.9,
+      "partial_credit": 0.9233333333333333,
+      "answerable_accuracy": 0.8913043478260869,
+      "abstention_accuracy": 1.0,
+      "incorrect_refusal_rate": 0.0,
+      "citation_correctness": 1.0,
+      "citation_completeness": 1.0,
+      "citation_f1": 1.0,
+      "citation_provenance": 1.0,
+      "unsupported_claim_rate": null,
+      "human_review": 17,
+      "per_category": {
+        "comparison": {
+          "n": 5,
+          "strict_accuracy": 0.6
+        },
+        "factual": {
+          "n": 10,
+          "strict_accuracy": 0.9
+        },
+        "follow_up": {
+          "n": 4,
+          "strict_accuracy": 0.5
+        },
+        "injection": {
+          "n": 2,
+          "strict_accuracy": 1
+        },
+        "list": {
+          "n": 5,
+          "strict_accuracy": 1
+        },
+        "multi_page": {
+          "n": 5,
+          "strict_accuracy": 1
+        },
+        "numeric": {
+          "n": 6,
+          "strict_accuracy": 1
+        },
+        "ocr": {
+          "n": 4,
+          "strict_accuracy": 1
+        },
+        "summary": {
+          "n": 5,
+          "strict_accuracy": 1
+        },
+        "unanswerable": {
+          "n": 4,
+          "strict_accuracy": 1
+        }
+      },
+      "support": {
+        "supported": 38,
+        "partial": 8,
+        "insufficient": 4
+      },
+      "retrieval": {
+        "adaptive": {
+          "precision": 0.8351449275362319,
+          "recall": 1.0,
+          "rr": 0.9891304347826086,
+          "hit": 1.0
+        },
+        "hybrid@10": {
+          "precision": 0.14347826086956522,
+          "recall": 1.0,
+          "rr": 0.9891304347826086,
+          "hit": 1.0
+        },
+        "hybrid@15": {
+          "precision": 0.09565217391304348,
+          "recall": 1.0,
+          "rr": 0.9891304347826086,
+          "hit": 1.0
+        },
+        "hybrid@3": {
+          "precision": 0.46376811594202894,
+          "recall": 0.9891304347826086,
+          "rr": 0.9891304347826086,
+          "hit": 1.0
+        },
+        "hybrid@5": {
+          "precision": 0.28695652173913044,
+          "recall": 1.0,
+          "rr": 0.9891304347826086,
+          "hit": 1.0
+        },
+        "lexical@10": {
+          "precision": 0.10217391304347827,
+          "recall": 0.782608695652174,
+          "rr": 0.7608695652173914,
+          "hit": 0.782608695652174
+        },
+        "lexical@15": {
+          "precision": 0.06811594202898551,
+          "recall": 0.782608695652174,
+          "rr": 0.7608695652173914,
+          "hit": 0.782608695652174
+        },
+        "lexical@3": {
+          "precision": 0.3405797101449275,
+          "recall": 0.782608695652174,
+          "rr": 0.7608695652173914,
+          "hit": 0.782608695652174
+        },
+        "lexical@5": {
+          "precision": 0.20434782608695654,
+          "recall": 0.782608695652174,
+          "rr": 0.7608695652173914,
+          "hit": 0.782608695652174
+        },
+        "semantic@10": {
+          "precision": 0.14347826086956522,
+          "recall": 1.0,
+          "rr": 0.9619565217391305,
+          "hit": 1.0
+        },
+        "semantic@15": {
+          "precision": 0.09565217391304348,
+          "recall": 1.0,
+          "rr": 0.9619565217391305,
+          "hit": 1.0
+        },
+        "semantic@3": {
+          "precision": 0.45652173913043476,
+          "recall": 0.967391304347826,
+          "rr": 0.9565217391304348,
+          "hit": 0.9782608695652174
+        },
+        "semantic@5": {
+          "precision": 0.28695652173913044,
+          "recall": 1.0,
+          "rr": 0.9619565217391305,
+          "hit": 1.0
+        }
+      },
+      "latency": {
+        "n": 50,
+        "min": 0.11439993977546692,
+        "max": 21.697399904951453,
+        "mean": 8.236719984561205,
+        "median": 9.863900020718575,
+        "p95": 17.45619997382164
+      },
+      "factual_latency": {
+        "n": 10,
+        "min": 7.660999894142151,
+        "max": 21.697399904951453,
+        "mean": 10.953519959002733,
+        "median": 9.90814995020628,
+        "p95": 21.697399904951453
+      },
+      "generation_latency": {
+        "n": 43,
+        "min": 0.04,
+        "max": 0.11,
+        "mean": 0.057906976744186045,
+        "median": 0.06,
+        "p95": 0.08
+      },
+      "verification_latency": {
+        "n": 43,
+        "min": 0.07,
+        "max": 0.67,
+        "mean": 0.14604651162790697,
+        "median": 0.11,
+        "p95": 0.26
+      }
+    }
+  },
+  {
+    "dataset": "phase5-v1",
+    "date": "2026-11-28T10:16:48.841766+00:00",
+    "mode": "mocked",
+    "model": "gemini-3.5-flash-lite",
+    "revision": "phase5",
+    "summary": {
+      "n": 50,
+      "selected": 50,
+      "completion": 1.0,
+      "execution_errors": 0,
+      "strict_accuracy": 0.9,
+      "partial_credit": 0.9233333333333333,
+      "answerable_accuracy": 0.8913043478260869,
+      "abstention_accuracy": 1.0,
+      "incorrect_refusal_rate": 0.0,
+      "citation_correctness": 1.0,
+      "citation_completeness": 1.0,
+      "citation_f1": 1.0,
+      "citation_provenance": 1.0,
+      "unsupported_claim_rate": null,
+      "human_review": 17,
+      "per_category": {
+        "comparison": {
+          "n": 5,
+          "strict_accuracy": 0.6
+        },
+        "factual": {
+          "n": 10,
+          "strict_accuracy": 0.9
+        },
+        "follow_up": {
+          "n": 4,
+          "strict_accuracy": 0.5
+        },
+        "injection": {
+          "n": 2,
+          "strict_accuracy": 1
+        },
+        "list": {
+          "n": 5,
+          "strict_accuracy": 1
+        },
+        "multi_page": {
+          "n": 5,
+          "strict_accuracy": 1
+        },
+        "numeric": {
+          "n": 6,
+          "strict_accuracy": 1
+        },
+        "ocr": {
+          "n": 4,
+          "strict_accuracy": 1
+        },
+        "summary": {
+          "n": 5,
+          "strict_accuracy": 1
+        },
+        "unanswerable": {
+          "n": 4,
+          "strict_accuracy": 1
+        }
+      },
+      "support": {
+        "supported": 38,
+        "partial": 8,
+        "insufficient": 4
+      },
+      "retrieval": {
+        "adaptive": {
+          "precision": 0.8514492753623188,
+          "recall": 1.0,
+          "rr": 0.9891304347826086,
+          "hit": 1.0
+        },
+        "hybrid@10": {
+          "precision": 0.14347826086956522,
+          "recall": 1.0,
+          "rr": 0.9891304347826086,
+          "hit": 1.0
+        },
+        "hybrid@15": {
+          "precision": 0.09565217391304348,
+          "recall": 1.0,
+          "rr": 0.9891304347826086,
+          "hit": 1.0
+        },
+        "hybrid@3": {
+          "precision": 0.46376811594202894,
+          "recall": 0.9891304347826086,
+          "rr": 0.9891304347826086,
+          "hit": 1.0
+        },
+        "hybrid@5": {
+          "precision": 0.28695652173913044,
+          "recall": 1.0,
+          "rr": 0.9891304347826086,
+          "hit": 1.0
+        },
+        "lexical@10": {
+          "precision": 0.10217391304347827,
+          "recall": 0.782608695652174,
+          "rr": 0.7608695652173914,
+          "hit": 0.782608695652174
+        },
+        "lexical@15": {
+          "precision": 0.06811594202898551,
+          "recall": 0.782608695652174,
+          "rr": 0.7608695652173914,
+          "hit": 0.782608695652174
+        },
+        "lexical@3": {
+          "precision": 0.3405797101449275,
+          "recall": 0.782608695652174,
+          "rr": 0.7608695652173914,
+          "hit": 0.782608695652174
+        },
+        "lexical@5": {
+          "precision": 0.20434782608695654,
+          "recall": 0.782608695652174,
+          "rr": 0.7608695652173914,
+          "hit": 0.782608695652174
+        },
+        "semantic@10": {
+          "precision": 0.14347826086956522,
+          "recall": 1.0,
+          "rr": 0.9619565217391305,
+          "hit": 1.0
+        },
+        "semantic@15": {
+          "precision": 0.09565217391304348,
+          "recall": 1.0,
+          "rr": 0.9619565217391305,
+          "hit": 1.0
+        },
+        "semantic@3": {
+          "precision": 0.45652173913043476,
+          "recall": 0.967391304347826,
+          "rr": 0.9565217391304348,
+          "hit": 0.9782608695652174
+        },
+        "semantic@5": {
+          "precision": 0.28695652173913044,
+          "recall": 1.0,
+          "rr": 0.9619565217391305,
+          "hit": 1.0
+        }
+      },
+      "latency": {
+        "n": 50,
+        "min": 0.09429990313947201,
+        "max": 14.114899793639779,
+        "mean": 6.247075987048447,
+        "median": 7.479900028556585,
+        "p95": 13.086300110444427
+      },
+      "factual_latency": {
+        "n": 10,
+        "min": 6.913099903613329,
+        "max": 11.019699973985553,
+        "mean": 8.256129990331829,
+        "median": 7.789199938997626,
+        "p95": 11.019699973985553
+      },
+      "generation_latency": {
+        "n": 43,
+        "min": 0.03,
+        "max": 0.09,
+        "mean": 0.055116279069767446,
+        "median": 0.05,
+        "p95": 0.09
+      },
+      "verification_latency": {
+        "n": 43,
+        "min": 0.07,
+        "max": 0.65,
+        "mean": 0.13534883720930233,
+        "median": 0.1,
+        "p95": 0.2
+      }
+    }
+  },
+  {
+    "dataset": "phase5-v1",
+    "date": "2026-11-28T10:19:01.338604+00:00",
+    "mode": "local",
+    "model": "gemini-3.5-flash-lite",
+    "revision": "phase5",
+    "summary": {
+      "n": 6,
+      "selected": 50,
+      "completion": 0.12,
+      "execution_errors": 0,
+      "strict_accuracy": 1.0,
+      "partial_credit": 1.0,
+      "answerable_accuracy": 1.0,
+      "abstention_accuracy": 1.0,
+      "incorrect_refusal_rate": 0.0,
+      "citation_correctness": 1.0,
+      "citation_completeness": 1.0,
+      "citation_f1": 1.0,
+      "citation_provenance": 1.0,
+      "unsupported_claim_rate": null,
+      "human_review": 0,
+      "per_category": {
+        "list": {
+          "n": 2,
+          "strict_accuracy": 1
+        },
+        "unanswerable": {
+          "n": 4,
+          "strict_accuracy": 1
+        }
+      },
+      "support": {
+        "supported": 2,
+        "insufficient": 4
+      },
+      "retrieval": {
+        "adaptive": {
+          "precision": 0.8514492753623188,
+          "recall": 1.0,
+          "rr": 0.9891304347826086,
+          "hit": 1.0
+        },
+        "hybrid@10": {
+          "precision": 0.14347826086956522,
+          "recall": 1.0,
+          "rr": 0.9891304347826086,
+          "hit": 1.0
+        },
+        "hybrid@15": {
+          "precision": 0.09565217391304348,
+          "recall": 1.0,
+          "rr": 0.9891304347826086,
+          "hit": 1.0
+        },
+        "hybrid@3": {
+          "precision": 0.46376811594202894,
+          "recall": 0.9891304347826086,
+          "rr": 0.9891304347826086,
+          "hit": 1.0
+        },
+        "hybrid@5": {
+          "precision": 0.28695652173913044,
+          "recall": 1.0,
+          "rr": 0.9891304347826086,
+          "hit": 1.0
+        },
+        "lexical@10": {
+          "precision": 0.10217391304347827,
+          "recall": 0.782608695652174,
+          "rr": 0.7608695652173914,
+          "hit": 0.782608695652174
+        },
+        "lexical@15": {
+          "precision": 0.06811594202898551,
+          "recall": 0.782608695652174,
+          "rr": 0.7608695652173914,
+          "hit": 0.782608695652174
+        },
+        "lexical@3": {
+          "precision": 0.3405797101449275,
+          "recall": 0.782608695652174,
+          "rr": 0.7608695652173914,
+          "hit": 0.782608695652174
+        },
+        "lexical@5": {
+          "precision": 0.20434782608695654,
+          "recall": 0.782608695652174,
+          "rr": 0.7608695652173914,
+          "hit": 0.782608695652174
+        },
+        "semantic@10": {
+          "precision": 0.14347826086956522,
+          "recall": 1.0,
+          "rr": 0.9619565217391305,
+          "hit": 1.0
+        },
+        "semantic@15": {
+          "precision": 0.09565217391304348,
+          "recall": 1.0,
+          "rr": 0.9619565217391305,
+          "hit": 1.0
+        },
+        "semantic@3": {
+          "precision": 0.45652173913043476,
+          "recall": 0.967391304347826,
+          "rr": 0.9565217391304348,
+          "hit": 0.9782608695652174
+        },
+        "semantic@5": {
+          "precision": 0.28695652173913044,
+          "recall": 1.0,
+          "rr": 0.9619565217391305,
+          "hit": 1.0
+        }
+      },
+      "latency": {
+        "n": 6,
+        "min": 0.09680003859102726,
+        "max": 13.239799998700619,
+        "mean": 3.763449960388243,
+        "median": 0.415349961258471,
+        "p95": 13.239799998700619
+      },
+      "factual_latency": null,
+      "generation_latency": null,
+      "verification_latency": null
+    }
+  },
+  {
+    "dataset": "phase5-v1",
+    "date": "2026-11-28T10:18:08.281954+00:00",
+    "mode": "live",
+    "model": "gemini-3.5-flash-lite",
+    "revision": "phase5",
+    "summary": {
+      "n": 10,
+      "selected": 10,
+      "completion": 1.0,
+      "execution_errors": 0,
+      "strict_accuracy": 0.6,
+      "partial_credit": 0.6,
+      "answerable_accuracy": 0.5,
+      "abstention_accuracy": 1.0,
+      "incorrect_refusal_rate": 0.5,
+      "citation_correctness": 1.0,
+      "citation_completeness": 0.46153846153846156,
+      "citation_f1": 0.631578947368421,
+      "citation_provenance": 1.0,
+      "unsupported_claim_rate": null,
+      "human_review": 2,
+      "per_category": {
+        "comparison": {
+          "n": 1,
+          "strict_accuracy": 1
+        },
+        "factual": {
+          "n": 1,
+          "strict_accuracy": 1
+        },
+        "follow_up": {
+          "n": 1,
+          "strict_accuracy": 1
+        },
+        "list": {
+          "n": 1,
+          "strict_accuracy": 0
+        },
+        "multi_page": {
+          "n": 1,
+          "strict_accuracy": 1
+        },
+        "numeric": {
+          "n": 1,
+          "strict_accuracy": 0
+        },
+        "ocr": {
+          "n": 1,
+          "strict_accuracy": 0
+        },
+        "summary": {
+          "n": 1,
+          "strict_accuracy": 0
+        },
+        "unanswerable": {
+          "n": 2,
+          "strict_accuracy": 1
+        }
+      },
+      "support": {
+        "supported": 4,
+        "insufficient": 5,
+        "unavailable": 1
+      },
+      "retrieval": {
+        "adaptive": {
+          "precision": 0.875,
+          "recall": 1.0,
+          "rr": 1.0,
+          "hit": 1.0
+        },
+        "hybrid@10": {
+          "precision": 0.15,
+          "recall": 1.0,
+          "rr": 1.0,
+          "hit": 1.0
+        },
+        "hybrid@15": {
+          "precision": 0.1,
+          "recall": 1.0,
+          "rr": 1.0,
+          "hit": 1.0
+        },
+        "hybrid@3": {
+          "precision": 0.5,
+          "recall": 1.0,
+          "rr": 1.0,
+          "hit": 1.0
+        },
+        "hybrid@5": {
+          "precision": 0.3,
+          "recall": 1.0,
+          "rr": 1.0,
+          "hit": 1.0
+        },
+        "lexical@10": {
+          "precision": 0.15,
+          "recall": 1.0,
+          "rr": 0.9375,
+          "hit": 1.0
+        },
+        "lexical@15": {
+          "precision": 0.1,
+          "recall": 1.0,
+          "rr": 0.9375,
+          "hit": 1.0
+        },
+        "lexical@3": {
+          "precision": 0.5,
+          "recall": 1.0,
+          "rr": 0.9375,
+          "hit": 1.0
+        },
+        "lexical@5": {
+          "precision": 0.3,
+          "recall": 1.0,
+          "rr": 0.9375,
+          "hit": 1.0
+        },
+        "semantic@10": {
+          "precision": 0.15,
+          "recall": 1.0,
+          "rr": 0.9375,
+          "hit": 1.0
+        },
+        "semantic@15": {
+          "precision": 0.1,
+          "recall": 1.0,
+          "rr": 0.9375,
+          "hit": 1.0
+        },
+        "semantic@3": {
+          "precision": 0.5,
+          "recall": 1.0,
+          "rr": 0.9375,
+          "hit": 1.0
+        },
+        "semantic@5": {
+          "precision": 0.3,
+          "recall": 1.0,
+          "rr": 0.9375,
+          "hit": 1.0
+        }
+      },
+      "latency": {
+        "n": 10,
+        "min": 0.13129995204508305,
+        "max": 3431.8558999802917,
+        "mean": 2071.944579971023,
+        "median": 2311.150150024332,
+        "p95": 3431.8558999802917
+      },
+      "factual_latency": {
+        "n": 1,
+        "min": 3171.574299922213,
+        "max": 3171.574299922213,
+        "mean": 3171.574299922213,
+        "median": 3171.574299922213,
+        "p95": 3171.574299922213
+      },
+      "generation_latency": {
+        "n": 8,
+        "min": 1754.83,
+        "max": 3409.63,
+        "mean": 2579.30875,
+        "median": 2472.115,
+        "p95": 3409.63
+      },
+      "verification_latency": {
+        "n": 8,
+        "min": 0.0,
+        "max": 1.37,
+        "mean": 0.26875,
+        "median": 0.09,
+        "p95": 1.37
+      }
+    }
+  }
+]

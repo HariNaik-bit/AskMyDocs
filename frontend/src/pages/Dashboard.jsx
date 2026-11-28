@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Database, Files, MessageSquare, MessageSquarePlus, Upload } from 'lucide-react'
 import { request } from '../services/api'
 import { Link } from './Account'
+import EvaluationResults from '../components/EvaluationResults'
 
 export default function Dashboard({ navigate }) {
   const [dashboard, setDashboard] = useState(null)
@@ -30,9 +31,9 @@ export default function Dashboard({ navigate }) {
         <p>Verified citations: {analytics.verified_citations}</p>
         <p>Processing errors: {analytics.processing_errors}</p>
         <p>Tool usage: {Object.entries(analytics.tool_usage).map(([tool, count]) => `${tool} (${count})`).join(', ') || 'No recorded use'}</p>
-        <p>Answer accuracy: Not evaluated</p>
       </section>}
     </div>
+    <EvaluationResults />
     {error && <p className="inline-error" role="alert">{error}</p>}
     {!dashboard && !error && <div className="loading" role="status">Loading dashboard…<div /><div /></div>}
     {dashboard && <>

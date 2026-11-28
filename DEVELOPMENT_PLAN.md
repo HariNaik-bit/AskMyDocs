@@ -6,3 +6,7 @@
 4. Add OCR, summarization, comparison, controlled tool routing, keyword and question generation, conversation export, progress streaming, and stronger grounding checks. Record local regressions separately from live provider smoke tests.
 5. Build a 50-question benchmark, run real-model evaluation, report latency and coverage, and harden the application.
 6. Add Docker, GitHub Actions, deployment configuration, and the final documentation and portfolio material. GitHub pushes and external deployment require approval.
+
+### Phase 5 checkpoint
+
+The synthetic benchmark, bounded local PostgreSQL workload and operation-level regression tests are implemented. The live accuracy target remains open. Prioritize the recurring list, summary and OCR failures and repeat the same holdout before interpreting changes in live accuracy.

@@ -68,3 +68,7 @@ Upload errors roll back database changes and clean up files written by the reque
 ## Moving Phase 2 documents
 
 Phase 2 did not persist PDFs or browser chat in a database. Open the new workspace after migrations, create an account, and re-upload from the original PDFs. Existing Phase 2 API processes and documents were preserved during the work. The new database starts without those documents.
+
+## Phase 5
+
+Evaluation data is fixture-based and aggregate results are published through an explicit export. Phase 5 does not add a migration or store benchmark inputs beside user records.

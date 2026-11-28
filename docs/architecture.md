@@ -10,3 +10,7 @@ Phase 4 adds [local OCR](ocr.md) and a [bounded tool router and evidence checks]
 - **Persistence.** Database records hold vector bytes for recovery. A damaged FAISS shard is rebuilt with an atomic replacement. The backend authenticates access to files in the private storage roots. Restarts preserve committed PDFs and chat history.
 
 See the [database schema and storage design](database.md) and the [authentication diagram and isolation details](security.md).
+
+## Evaluation data flow
+
+Synthetic PDFs run through the existing extraction, OCR, embedding and retrieval stack. The evaluator can use an offline mock or a separately budgeted Gemini client. The dashboard consumes a generated aggregate snapshot and retains the authenticated per-user activity section.

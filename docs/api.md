@@ -43,3 +43,7 @@ The upload body is raw PDF bytes with `Content-Type: application/pdf`. The optio
 Search accepts `query` and optional `document_ids`. Chat accepts `question`, optional `document_ids`, and an optional `conversation_id`. An omitted document list searches all owned PDFs. An empty list searches none. Follow-up context comes from saved questions. With `regenerate: true`, the server reuses the latest saved question and selection and replaces its assistant answer.
 
 The API returns 401 for missing or invalid credentials, 403 for invalid session origins, 404 for missing or foreign resources, 409 for duplicates or concurrent conversation changes, 413 for oversized uploads, 415 for the wrong media type, 422 for invalid payloads, 429 for rate limits, and 503 for unavailable dependencies or provider errors. Missing evidence returns a successful response with the standard fallback and zero citations.
+
+## Synthetic benchmark results
+
+Phase 5 generates a frontend snapshot from the offline evaluation command. The authenticated analytics endpoint retains per-user operational metrics.

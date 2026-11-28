@@ -23,3 +23,7 @@ Citation checks validate source IDs and quoted text. Generated numbers and ident
 The stream sends progress and one verified final answer. Cancellation prevents persistence when observed before commit. The current provider request may continue until timeout. Retrying with the same request UUID reuses a committed result. Concurrent retries may both perform provider work before deduplication at commit.
 
 Owner-scoped operation records contain timing, citation counts, support outcomes, and error codes. OCR timing is saved separately by page. The dashboard reports measured aggregates and shows overall accuracy as unevaluated.
+
+## Phase 5 evidence checks
+
+Numeric clauses with distinct document labels can pass when each clause is supported by a quote from its own document. Unlabeled pooled values retain conservative partial assessment. A test exercises swapped attribution and unsupported numbers. See [evaluation results](phase5-report.md).

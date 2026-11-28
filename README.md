@@ -96,3 +96,7 @@ npm.cmd --prefix frontend run dev -- --port 5174
 - [Development plan](DEVELOPMENT_PLAN.md) and [progress](PROGRESS.md)
 
 Phase 4 adds [local OCR](docs/ocr.md), [advanced tools and evidence checks](docs/advanced-rag.md), progress streaming, and private exports. Comprehensive evaluation and deployment remain later phases.
+
+## Phase 5 evaluation
+
+Run the 50-case synthetic benchmark in local, mocked or explicitly budgeted live mode. See [reproduction commands](docs/evaluation.md), the [paired results](docs/phase5-report.md) and [performance measurements](docs/performance.md). The dashboard shows benchmark aggregates separately from private activity. Production deployment remains Phase 6.

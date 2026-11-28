@@ -151,3 +151,7 @@ The isolated application also verified separate uploads in one library, document
 ## Benchmark status
 
 The live smoke test verified three expected answers and three returned citations. Overall accuracy, groundedness, Recall@K, and average and P95 end-to-end latency remain unmeasured. The 50-question benchmark is scheduled for Phase 5.
+
+## Phase 5
+
+See the [Phase 5 checkpoint](phase5-report.md) for paired live and mocked measurements, and [performance](performance.md) for the local PostgreSQL workload. The fixture rubric checks facts and citations separately. Full suite coverage measures app statements.

@@ -27,3 +27,7 @@ sequenceDiagram
 - Owner identity comes from the authenticated session, never from request parameters. Every private document, upload status, conversation and preview is scoped to that user. PostgreSQL queries are parameterized. Protected previews use the bearer request and a temporary browser object URL.
 - PDF bytes, refresh tokens, password hashes and provider credentials are excluded from normal logs. The UI informs users that questions and retrieved excerpts may be sent to Gemini. Retrieved text remains untrusted and citations require server-side quote verification.
 - Phase 3 uses application-level ownership checks. Database row-level security, a distributed limiter, durable upload jobs, and managed file storage are deployment considerations for later work. Refresh rotation works under a row lock. A stale refresh cookie cannot be reused and a concurrent request from another tab may need a fresh sign-in.
+
+## Phase 5 benchmark boundary
+
+Live benchmark inputs are synthetic. User files are excluded from benchmark reports and provider calls. PostgreSQL integration and load verification use a unique test schema with isolated storage. The dashboard bundle contains aggregate metrics only.
