@@ -14,3 +14,7 @@ The synthetic benchmark, bounded local PostgreSQL workload and operation-level r
 ### Phase 5.1
 
 Verified the four failed regression cases and scored the separate 20-question holdout. Remaining items include evidence checks for model-emitted source markers, broader OCR validation and target deployment profiling. Phase 6 requires explicit approval.
+
+### Phase 6 local checkpoint
+
+The release candidate is prepared locally. Next, run Linux CI after GitHub approval or use Docker Desktop for the local rehearsal. Cloud database, backend, frontend, and publication each require explicit approval and verification.

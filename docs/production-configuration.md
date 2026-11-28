@@ -1,0 +1,25 @@
+# Production configuration
+
+| Setting | Cloud value |
+| --- | --- |
+| APP_ENV | production |
+| PORT | Port injected by the provider, default 8000 |
+| DATABASE_URL | New approved Neon PostgreSQL URL with `sslmode=verify-full&sslrootcert=system` |
+| GEMINI_API_KEY | Existing or separately scoped key stored in backend dashboard |
+| GEMINI_MODEL | gemini-3.5-flash-lite |
+| JWT_SECRET_KEY | Stable unpredictable secret with at least 43 characters |
+| REFRESH_COOKIE_SECURE | true. Cookie also uses HttpOnly and SameSite=Lax |
+| CORS_ORIGINS | JSON array with the exact approved frontend HTTPS origin |
+| TRUSTED_HOSTS | JSON array of exact backend and probe hostnames, including 127.0.0.1 for the image's local probe |
+| PDF_STORAGE_PATH / FAISS_STORAGE_PATH | /data/pdf and /data/faiss on the mounted data volume |
+| HF_HOME / EMBEDDING_REVISION | Set by the image. MiniLM revision is downloaded at build time |
+| MAX_PDF_MB / MAX_PDF_PAGES / OCR_MAX_PAGES | Defaults 10 / 200 / 12. Validate channel limits before increasing |
+| AI_REQUESTS_PER_MINUTE / AI_REQUESTS_GLOBAL_PER_MINUTE | Defaults 12 / 30. Begin below the project Gemini allowance |
+| CONCURRENT_UPLOADS | 2 by default. Tune after container profiling |
+| RUN_MIGRATIONS | Omit for normal production starts. Set to 1 for local Compose only. Run one approved production migration job |
+
+Generate the JWT secret and put the result directly in your backend secret manager using `python -c "import secrets;print(secrets.token_urlsafe(48))"`. Generate separate values for staging and production. The development environment file is preserved. The frontend builds with relative API URLs and contains no Gemini credentials.
+
+SQLAlchemy uses psycopg, a five-connection pool with two overflow connections, pre-ping, a five-second connection and checkout timeout, and five-minute recycling. Use the direct Neon URL for Alembic and administrative backups. For a single worker the same direct endpoint is the simplest initial runtime setup. Evaluate the provider's pooled endpoint before scaling and confirm transactions and connection limits. The Linux TLS trust store is installed in the image.
+
+The application bounds uploads before buffering using a process-wide semaphore. The AI quotas and authentication limits are in-memory and reset on restart. A public multi-instance release requires shared limits. Per-request model calls, model duration and OCR work also have independent bounds.

@@ -14,3 +14,7 @@ See the [database schema and storage design](database.md) and the [authenticatio
 ## Evaluation data flow
 
 Synthetic PDFs run through the existing extraction, OCR, embedding and retrieval stack. The evaluator can use an offline mock or a separately budgeted Gemini client. The dashboard consumes a generated aggregate snapshot and retains the authenticated per-user activity section.
+
+## Release topology
+
+The production candidate uses a same-origin frontend proxy, a single FastAPI process, private persistent PDF and FAISS storage, and PostgreSQL over verified TLS. See the [deployment diagram and runbook](deployment.md).

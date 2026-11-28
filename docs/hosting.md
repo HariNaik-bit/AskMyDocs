@@ -1,0 +1,16 @@
+# Backend hosting options
+
+Reviewed November 28, 2026. Start validation with one worker, 2 vCPUs, 2 GiB RAM and a durable volume. The 584 MiB warm Windows working set excludes the OCR child and PostgreSQL. Linux minimum requirements remain unmeasured.
+
+| Provider | Resource and cost fit | Constraints |
+| --- | --- | --- |
+| Railway Hobby | $5 monthly minimum, with CPU, memory, volume and network metered. For example, 0.6 GB average RAM and 0.1 vCPU average use plus 5 GB volume estimates $8.75/month before egress. Actual usage can be higher. | Docker, managed TLS and volumes. Free offers up to 0.5 GB RAM and 1 vCPU. Public HTTP permits up to 15 minutes with data transfer and has a five-minute inactivity limit. |
+| Fly.io | Example regional rate $11.39/month for a continuously running 2-shared-vCPU, 2 GB VM. A 5 GB volume at $0.15/GB is another $0.75 before network and snapshots. | Docker, TLS and host-local volumes. Shared CPU, regional rates and cold starts need measurement. Trial caps are temporary, including two total VM hours. Validate streaming and OCR against proxy and idle settings. |
+| Render | 1 CPU and 2 GB at $25/month, or 2 CPU and 4 GB at $85/month. A 5 GB persistent disk adds $1.25/month. | Free web services have 512 MB RAM, no persistent disk, and idle spin-down. Paid services support Docker, TLS, attached disks and long web requests. A disk limits the service to a single instance and affects deploy availability. |
+| OCI Always Free A1 VM | Conditional $0 option. Allocate within the published Always Free Arm allowance of 1,500 OCPU-hours and 9,000 GB-hours/month. | Verify tenancy capacity, the eligible volume allocation and Arm wheels for all pinned Python packages first. You manage TLS, OS updates, firewall, process restarts and backups. Idle instance reclamation limits demo reliability. |
+
+Provider sources. [Railway plans and rates](https://docs.railway.com/pricing/plans) · [Railway networking](https://docs.railway.com/networking/public-networking/specs-and-limits) · [Fly regional pricing](https://fly.io/docs/about/pricing/) · [Fly trials](https://fly.io/docs/about/free-trial/) · [Render compute](https://render.com/docs/compute-plans) · [Render plans and disk pricing](https://render.com/pricing) · [Render idle limits](https://render.com/docs/free) · [Render persistent disks](https://render.com/docs/disks) · [Oracle Always Free](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm)
+
+**Recommendation.** Railway Hobby is the lowest-friction paid option if metered spend is acceptable. Fly.io is another option for a single persistent worker with a clearer always-on VM estimate. OCI is a free candidate subject to capacity and image verification. No managed free tier in this comparison is verified for this workload. The zero-cloud-cost fallback is the local Windows app or the isolated Compose profile.
+
+The estimates apply to backend compute and the specified example volume. Neon has a free PostgreSQL allowance and scales to zero. Frontend proxy transfer, Gemini usage, network charges, backups and any database overage remain separate. [Neon pricing](https://neon.com/pricing) · [Vercel proxy limits](https://vercel.com/docs/limits)

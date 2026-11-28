@@ -35,3 +35,7 @@ Live benchmark inputs are synthetic. User files are excluded from benchmark repo
 ## Phase 5.1
 
 See the [dependency audit and remediated tooling versions](dependency-audit.md). Synthetic provider traces are opt-in evaluation artifacts and the dashboard uses aggregate metrics.
+
+## Phase 6
+
+Production startup requires verified PostgreSQL TLS, a stable random JWT secret, Secure cookies and explicit HTTPS origins. A local PostgreSQL test verified secure rotation and rejection of an untrusted origin. See [production settings](production-configuration.md) for process-local limits and approved proxy configuration.

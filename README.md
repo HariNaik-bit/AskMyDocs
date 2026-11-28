@@ -102,3 +102,20 @@ Phase 4 adds [local OCR](docs/ocr.md), [advanced tools and evidence checks](docs
 Run the 50-case synthetic benchmark in local, mocked or explicitly budgeted live mode. See [reproduction commands](docs/evaluation.md), the [paired results](docs/phase5-report.md) and [performance measurements](docs/performance.md). The dashboard shows benchmark aggregates separately from private activity. Production deployment remains Phase 6.
 
 Phase 5.1 adds a [live regression and fresh holdout report](docs/phase5.1-report.md), [dependency audit](docs/dependency-audit.md), and [single-worker resource profile](docs/resource-profile.md). Use a supported Node 22.12+ or Node 24 release for frontend tests.
+
+## Release candidate
+
+AskMyDocs addresses the time and uncertainty of searching long PDFs manually. It retrieves relevant source passages before generating an answer, then links the user back to the original pages.
+
+![AskMyDocs landing page captured from local execution](docs/screenshots/landing.png)
+
+[Narrow viewport capture](docs/screenshots/landing-narrow.png)
+
+| Area | Documentation |
+| --- | --- |
+| How it works | [Architecture](docs/architecture.md), [database and auth](docs/database.md), [OCR](docs/ocr.md), [API](docs/api.md) |
+| Quality and security | [Evaluation](docs/evaluation.md), [Phase 5.1 results](docs/phase5.1-report.md), [security](docs/security.md), [resource profile](docs/resource-profile.md) |
+| Local and hosted setup | [Docker and deployment](docs/deployment.md), [production variables](docs/production-configuration.md), [hosting comparison](docs/hosting.md), [Phase 6 status](docs/phase6-report.md) |
+| Portfolio | [Resume bullets](docs/resume-project.md), [interview guide](docs/interview-preparation.md), [demo script](docs/demo-video-script.md) |
+
+The Phase 5.1 live holdout measured 18/20 strict fact matches and a 2.60-second mean on 20 synthetic questions. Public URLs and production measurements await approval and verification. The benchmark does not cover every document type. Current engineering limits include one-worker in-memory quotas, local volume storage, and incomplete handling of noisy OCR and unsupported paraphrases.

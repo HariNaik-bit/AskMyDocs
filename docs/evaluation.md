@@ -31,3 +31,5 @@ $env:HF_HUB_OFFLINE = '1'
 ```
 
 The original strict score uses completed cases. The all-selected strict score also retains errors and quota skips in its denominator. Report both scores alongside the completion rate for incomplete runs.
+
+The [Phase 6 checkpoint](phase6-report.md) documents an offline rubric sensitivity check with its own version. The original Phase 5.1 benchmark and dashboard remain unchanged.

@@ -159,3 +159,7 @@ See the [Phase 5 checkpoint](phase5-report.md) for paired live and mocked measur
 ## Phase 5.1
 
 See the [live regression and holdout results](phase5.1-report.md) and the [four-case diagnosis](accuracy-improvements.md).
+
+## Phase 6
+
+The [local release checkpoint](phase6-report.md) records backend, PostgreSQL, frontend preview, security, private catalog and unresolved Linux checks.
