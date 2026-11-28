@@ -59,10 +59,12 @@ class Retrieval:
     catalog: bool = False
 
 
-def bm25(query, records):
-    frequencies = [Counter(words(chunk.text)) for _, chunk in records]
+def bm25(query, records, frequencies=None):
+    if frequencies is None:
+        frequencies = [Counter(words(chunk.text)) for _, chunk in records]
+    lengths = [sum(row.values()) for row in frequencies]
     total = len(frequencies)
-    average = sum(sum(row.values()) for row in frequencies) / max(total, 1) or 1
+    average = sum(lengths) / max(total, 1) or 1
     scores = [0.] * total
     for term in query:
         count = sum(term in row for row in frequencies)
@@ -72,7 +74,7 @@ def bm25(query, records):
         for i, row in enumerate(frequencies):
             value = row[term]
             if value:
-                scores[i] += idf * value * 2.2 / (value + 1.2 * (.25 + .75 * sum(row.values()) / average))
+                scores[i] += idf * value * 2.2 / (value + 1.2 * (.25 + .75 * lengths[i] / average))
     return scores
 
 
@@ -116,6 +118,10 @@ def retrieve(settings, embed, question, previous, documents, *, semantic_only=Fa
             return Retrieval(mode, hits, truncated, catalog=True)
 
     ids = {item.upper() for item in IDENTIFIER.findall(question)}
+    if not ids and mode == "follow_up":
+        previous_ids = {item.upper() for item in IDENTIFIER.findall(previous[-1])}
+        if len(previous_ids) == 1:
+            ids = previous_ids
     hinted_sections = SECTIONS.findall(question)
     primary, mentions = set(), set()
     if ids or hinted_sections:
@@ -134,9 +140,10 @@ def retrieve(settings, embed, question, previous, documents, *, semantic_only=Fa
     query_terms = set(words(question))
     if mode == "follow_up":
         query_terms.update(words(previous[-1]))
-    lexical = bm25(query_terms, records)
+    frequencies = [Counter(words(chunk.text)) for _, chunk in records]
+    lexical = bm25(query_terms, records, frequencies)
     lex_scale = max(lexical) or 1
-    lexical_hit_count = [len(query_terms.intersection(words(chunk.text))) for _, chunk in records]
+    lexical_hit_count = [len(query_terms.intersection(row)) for row in frequencies]
     vectors = normalized(embed([question] + (
         [f"{question} Context: {previous[-1]}"] if mode == "follow_up" else [])))
     semantic = [0.] * len(records)

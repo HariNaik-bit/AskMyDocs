@@ -16,3 +16,5 @@
 - Phase 5 awaits approval. The next task is the documented evaluation dataset and benchmark. The native Windows Tesseract CLI remains unverified; the tested embedded engine is available locally.
 
 - Phase 5 baseline recorded. PostgreSQL suite passed 56 tests at 90% statement coverage. The 50-case synthetic suite and reporting runner passed three evaluation tests. Phase 4 scored 45/50 with a mocked provider and 7/10 on a live synthetic holdout. Next, fix comparison assessment and focus follow-up retrieval, then replay the same cases.
+
+- Phase 5 retrieval and evidence milestone. Targeted regression suites passed 15 tests. Paired live synthetic evaluation completed 10/10 inputs with eight Gemini calls and returned 6/10 strict fact matches versus 7/10 at baseline. The mocked suite stayed at 45/50, with mean retrieval 8.85 to 5.77 ms. The first full rerun passed 60 tests at 90% coverage and 168 local load requests without errors. Next, verify the final full suite and dashboard, and record the unresolved live accuracy gap.

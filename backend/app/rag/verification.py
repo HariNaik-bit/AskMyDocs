@@ -22,21 +22,25 @@ def assess(answer, citations, question="", labels=None):
     numbers = numeric_claims(evidence)
     identifiers = {part.casefold() for part in IDENTIFIER.findall(evidence)}
     for line in answer.splitlines():
-        if not numeric_claims(line) <= numbers:
+        line_numbers = numeric_claims(line)
+        if not line_numbers <= numbers:
             return "insufficient"
         if not {part.casefold() for part in IDENTIFIER.findall(line)} <= identifiers:
             return "insufficient"
+        attributed = set()
         if labels:
             for clause in re.split(r"\s+(?:whereas|while)\s+|;", line, flags=re.I):
                 named = set(re.findall(r"\b(?:document|report)\s+([A-Z])\b", clause, re.I))
                 if len(named) == 1 and numeric_claims(clause):
                     label = next(iter(named)).upper()
-                    relevant = " ".join(item.excerpt for item in citations if labels.get(item.document_id) == label)
-                    if not numeric_claims(clause) <= numeric_claims(relevant):
+                    clause_numbers = numeric_claims(clause)
+                    if not any(clause_numbers <= numeric_claims(item.excerpt)
+                               for item in citations if labels.get(item.document_id) == label):
                         return "insufficient"
+                    attributed.update(clause_numbers)
         # Values and identifiers in a single table row or clause should be cited together.
-        if len(numeric_claims(line)) >= 2 and not any(
-            numeric_claims(line) <= numeric_claims(snippet) for snippet in snippets
+        if len(line_numbers) >= 2 and line_numbers != attributed and not any(
+            line_numbers <= numeric_claims(snippet) for snippet in snippets
         ):
             return "partial"
     sought = set(words(question)) - {"summarize", "summary", "selected", "compare", "comparison",

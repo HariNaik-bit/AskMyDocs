@@ -1,5 +1,9 @@
 from types import SimpleNamespace
+from uuid import uuid4
 
+import pytest
+
+from app.rag.verification import assess
 from app.schemas.workspace import Answer, Citation
 from evaluation.dataset import CASES, DOCUMENTS
 from evaluation.metrics import retrieval_metrics, score
@@ -22,7 +26,6 @@ def test_retrieval_credit_is_for_spans_and_not_just_page_numbers():
     assert retrieval_metrics(case, rows, 3) == {"precision": 1/3, "recall": 1, "rr": .5, "hit": 1}
     doc = SimpleNamespace(info=SimpleNamespace(name="finance"),
                           index=SimpleNamespace(chunks=[SimpleNamespace(page=1, text="Total: 70 tons")]))
-    from uuid import uuid4
     identity = uuid4()
     answer = Answer(answer="50 tons", citations=[Citation(document_id=identity, document_name="finance",
                     page=1, excerpt="Total: 70 tons")], retrieval_ms=0, generation_ms=0)
@@ -34,3 +37,20 @@ def test_retrieval_credit_is_for_spans_and_not_just_page_numbers():
 def test_budget_skips_are_not_model_abstentions():
     report = summarize([{"state": "not_evaluated", "answerable": True}])
     assert report["n"] == 0 and report["strict_accuracy"] is None and report["completion"] == 0
+
+
+@pytest.mark.parametrize(("answer", "verdict"), [
+    ("Document A shipped 50 tons while Document B shipped 70 tons.", "supported"),
+    ("Document A shipped 70 tons while Document B shipped 50 tons.", "insufficient"),
+    ("Combined shipments were 120 tons.", "insufficient"),
+    ("Shipments were 50 and 70 tons.", "partial"),
+    ("Document B shipped 70 tons.", "supported"),
+    ("Document B recorded ID99.", "insufficient"),
+])
+def test_labeled_numeric_assessment(answer, verdict):
+    first, second = uuid4(), uuid4()
+    citations = [
+        Citation(document_id=first, document_name="a.pdf", page=1, excerpt="Copper shipped: 50 tons."),
+        Citation(document_id=second, document_name="b.pdf", page=1, excerpt="Copper shipped: 70 tons."),
+    ]
+    assert assess(answer, citations, "Compare copper shipments.", {first: "A", second: "B"}) == verdict

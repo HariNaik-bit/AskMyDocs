@@ -96,6 +96,15 @@ def test_focused_identifiers_and_bounded_partial_catalog():
     assert result.answer.startswith("Partial list") and len(result.citations) == 5
 
 
+def test_follow_up_retrieval_preserves_single_explicit_identifier():
+    encoder = ToyEncoder()
+    pdf = indexed(project_pdf(), encoder)
+    result = retrieve(Settings(_env_file=None), encoder.encode, "And what method does it use?",
+                      ["Explain project P4."], [pdf])
+    assert result.mode == "follow_up"
+    assert table_cells(result.hits[0][1])[1][0][1] == "P4"
+
+
 def test_financial_continuation_columns_and_list_items():
     with pymupdf.open() as pdf:
         grid(pdf.new_page(), [("Code", "Account", "Amount"), ("A1", "Receivables", "120")], (80, 150, 110))
