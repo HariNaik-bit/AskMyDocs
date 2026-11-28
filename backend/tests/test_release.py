@@ -27,7 +27,7 @@ def test_production_settings_reject_http_and_weak_secrets():
 
 
 def test_readiness_failure_is_separate_from_liveness():
-    with TestClient(create_app(Settings(_env_file=None))) as client:
+    with TestClient(create_app(Settings(_env_file=None, database_url=""))) as client:
         assert client.get("/health").json() == {"status": "ok"}
         response = client.get("/ready")
         assert response.status_code == 503 and response.json() == {"status": "unavailable"}
