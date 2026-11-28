@@ -38,3 +38,5 @@
 - Phase 6 publication checkpoint. Public HariNaik-bit/AskMyDocs created using the existing verified login, main pushed after credential and historical file scans, and GitHub Actions started. Windows Code Integrity events confirm VerifiedAndReputableDesktop blocked unsigned torch_python.dll. Next, finish Linux CI and check native Arm64 before requesting OCI deployment approval.
 
 - Phase 6 GitHub checkpoint complete. Final verified run 46144377777 passed for 4ab6f2a. Linux backend 78 passed at 90.83%, frontend 13 passed with build, and both native amd64/arm64 containers passed scanned PDF OCR, FAISS search and restart persistence. Ready for a separately approved Oracle Always Free capacity and setup check. No cloud resources or billing changes.
+
+- Phase 6 budget updated to INR 0. Verified official standing free allowances and documented OCI Always Free plus a candidate Tailscale Personal Funnel HTTPS endpoint. No cloud action was taken. Next, obtain approval for OCI free availability and the proposed HTTPS provider, separately from database creation and deployment.

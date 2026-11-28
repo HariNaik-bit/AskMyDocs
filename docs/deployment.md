@@ -44,3 +44,7 @@ Keep the same database password on subsequent starts for the same volume. Store 
 5. Run the [production checklist](production-verification.md), then request approval to publish the release. The candidate reports version `1.0.0rc1`. Publish `v1.0.0` only after verification and release approval.
 
 The Vercel rewrite keeps browser API calls same-origin with host-only cookies. Its external proxy has a 120-second limit. Verify that the largest permitted upload, OCR, SSE and exports work through the proxy before public release. If they do not, use a provider-approved same-origin frontend and reverse proxy on the backend host or a same-site hostname arrangement with additional authentication verification. [Vercel rewrites](https://vercel.com/docs/routing/rewrites) · [Vercel limits](https://vercel.com/docs/limits)
+
+## Budget gate
+
+The INR 0 requirement supersedes previous paid hosting comparisons. Follow the [mandatory zero-budget release gate](hosting.md#mandatory-zero-budget-release-gate) before provisioning. OCI Always Free and the proposed free HTTPS routing must both pass verification; keep existing external approval checkpoints.
