@@ -41,11 +41,11 @@ $pgRoot = Join-Path $PWD '.tools\phase3-postgres'
 ## Neon
 
 1. Create a Neon project with a PostgreSQL database and choose **Connect** in its dashboard.
-2. Select the database and role. Use the direct connection string for migrations. Keep the supplied TLS parameters, including `sslmode=require` or stronger validation if your connection setup provides it.
+2. Select the database and role. Use the direct connection string for migrations. Production requires `sslmode=verify-full`; set `sslrootcert=system` in the Linux container connection string.
 3. Put that string in `backend/.env` as `DATABASE_URL`. SQLAlchemy accepts the supplied `postgresql://` form and selects psycopg.
-4. Set a strong `JWT_SECRET_KEY` through the backend's environment and configure persistent PDF and FAISS storage before using a remote deployment.
+4. Set a strong `JWT_SECRET_KEY` through the backend's environment and configure persistent PDF storage before using a remote deployment.
 
-See the [Neon connection guide](https://neon.com/docs/connect/connect-from-any-app). Neon stores relational data. A separate persistent filesystem or a future object-storage implementation must retain PDFs and index files.
+Neon stores relational data and chunk vectors. An ephemeral backend can use private Supabase PDF storage and rebuild FAISS from PostgreSQL. [Neon connection guide](https://neon.com/docs/connect/connect-from-any-app) · [Storage setup](storage.md)
 
 ## Migrations
 

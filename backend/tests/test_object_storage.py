@@ -22,7 +22,7 @@ def test_owner_scoped_storage_across_client_restart():
         if path == "bucket/private-pdfs":
             return httpx.Response(200, json={"public": False})
         if request.method == "POST":
-            assert request.headers["x-upsert"] == "true"
+            assert request.headers["x-upsert"] == "false"
             objects[path.removeprefix("object/private-pdfs/")] = request.content
             return httpx.Response(200)
         if request.method == "DELETE":
@@ -57,18 +57,22 @@ def test_owner_scoped_storage_across_client_restart():
 def test_public_bucket_redirects_oversize_and_failed_requests():
     def service(request):
         if request.url.path.endswith("/bucket/private-pdfs"):
-            return httpx.Response(200, json={"public": True})
+            return httpx.Response(200, json={"public": public})
         if request.method == "POST":
             return httpx.Response(307, headers={"Location": "https://external.example"})
         if request.method == "DELETE":
             return httpx.Response(500, text="provider internal details")
         return httpx.Response(200, content=b"x" * 101)
 
+    public = True
     store = adapter(service)
     owner, item = uuid4(), uuid4()
     try:
         with pytest.raises(OSError, match="must be private"):
             store.require_private_bucket()
+        with pytest.raises(OSError, match="must be private"):
+            store.write(owner, item, b"%PDF-test")
+        public = False
         with pytest.raises(OSError, match="temporarily unavailable"):
             store.write(owner, item, b"%PDF-test")
         with pytest.raises(OSError, match="exceeds"):

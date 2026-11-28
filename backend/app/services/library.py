@@ -8,12 +8,14 @@ from uuid import UUID, uuid4
 import faiss
 import numpy as np
 from sqlalchemy import delete, func, select
+from sqlalchemy.exc import SQLAlchemyError
 
-from app.models import Document, DocumentChunk, User
+from app.models import Document, DocumentChunk, PendingPDFCleanup, User, utcnow
 from app.rag.index import Chunk, VectorIndex, split_structured_pages
 from app.schemas.workspace import DocumentInfo
 from app.services.layout import EXTRACTION_VERSION, extract_structured_pages
 from app.services.pdf import InvalidPDF
+from app.services.pdf_cleanup import RETRY_INTERVAL, cleanup_ready_pdfs, remote_pdf_storage
 from app.services.storage import LocalStorage
 from app.services.workspace import DocumentLimit, DuplicateDocument
 
@@ -32,13 +34,32 @@ class IndexedDocument:
 
 
 class Library:
-    def __init__(self, settings, rag):
+    def __init__(self, settings, rag, *, storage_transport=None):
         self.settings = settings
         self.rag = rag
         self.pdfs = LocalStorage(settings.pdf_storage_path, ".pdf")
-        self.indexes = LocalStorage(settings.faiss_storage_path, ".faiss")
+        self.remote_pdfs = remote_pdf_storage(settings, transport=storage_transport)
+        self.indexes = LocalStorage(settings.faiss_storage_path, ".faiss") if settings.faiss_cache_enabled else None
         self.active = {}
         self.status_lock = Lock()
+
+    def close(self):
+        if self.remote_pdfs is not None:
+            self.remote_pdfs.close()
+
+    def read_pdf(self, doc):
+        if doc.storage_backend == "local":
+            return self.pdfs.read(doc.owner_id, doc.storage_id)
+        if self.remote_pdfs is None or self.remote_pdfs.scope != doc.storage_scope:
+            raise OSError("The configured private bucket does not match this document.")
+        content = self.remote_pdfs.read(doc.owner_id, doc.storage_id)
+        if len(content) != doc.size or sha256(content).hexdigest() != doc.content_hash:
+            raise OSError("Stored PDF content did not match the uploaded document.")
+        return content
+
+    def _cache_index(self, owner, storage_id, payload):
+        if self.indexes is not None:
+            self.indexes.write(owner, storage_id, payload)
 
     def stage(self, owner, upload_id):
         with self.status_lock:
@@ -72,6 +93,7 @@ class Library:
             self.active[key] = "queued"
         storage_id = uuid4()
         writing = False
+        remote = self.remote_pdfs if self.settings.pdf_storage_backend == "supabase" else None
         started = perf_counter()
         try:
             digest = sha256(content).hexdigest()
@@ -90,10 +112,22 @@ class Library:
             vectors = np.asarray(self.rag._embed([chunk.text for chunk in chunks]), dtype="<f4")
             self._stage(key, "indexing")
             index = faiss.serialize_index(VectorIndex(chunks, vectors).index).tobytes()
+            pending = None
+            if remote is not None:
+                # Commit the reservation before sending bytes. The row lock prevents
+                # a cleanup worker from deleting an object while its upload commits.
+                db.add(PendingPDFCleanup(storage_id=storage_id, owner_id=owner, storage_scope=remote.scope,
+                                         available_at=utcnow() + RETRY_INTERVAL))
+                db.commit()
+                pending = db.get(PendingPDFCleanup, storage_id, with_for_update=True)
+                if pending is None:
+                    raise OSError("The upload reservation expired. Try the upload again.")
             db.scalar(select(User.id).where(User.id == owner).with_for_update())
             self._check_constraints(db, owner, digest)
             document_id = uuid4()
             doc = Document(id=document_id, owner_id=owner, original_name=name, storage_id=storage_id,
+                           storage_backend="supabase" if remote is not None else "local",
+                           storage_scope=remote.scope if remote is not None else None,
                            size=len(content), page_count=len(pages), content_hash=digest, chunk_count=len(chunks),
                            embedding_model=self.settings.embedding_model, chunk_size=self.settings.chunk_size,
                            chunk_overlap=self.settings.chunk_overlap, index_hash=sha256(index).hexdigest(),
@@ -105,23 +139,29 @@ class Library:
                        for position, (chunk, vector) in enumerate(zip(chunks, vectors, strict=True)))
             db.flush()
             writing = True
-            self.pdfs.write(owner, storage_id, content)
-            self.indexes.write(owner, storage_id, index)
+            (remote if remote is not None else self.pdfs).write(owner, storage_id, content)
+            self._cache_index(owner, storage_id, index)
+            if pending is not None:
+                db.delete(pending)
             db.commit()
+            writing = False
             logger.info("PDF indexed in %.2fs (%d pages, %d chunks)", perf_counter() - started,
                         len(pages), len(chunks))
             return document_info(doc)
         except Exception:
             db.rollback()
             if writing:
-                self._cleanup(owner, storage_id)
+                if remote is None:
+                    self._remove_local_file(self.pdfs, owner, storage_id)
+                self._remove_local_file(self.indexes, owner, storage_id)
             raise
         finally:
             with self.status_lock:
                 self.active.pop(key, None)
 
-    def _cleanup(self, owner, storage_id):
-        for storage in (self.pdfs, self.indexes):
+    @staticmethod
+    def _remove_local_file(storage, owner, storage_id):
+        if storage is not None:
             try:
                 storage.delete(owner, storage_id)
             except OSError:
@@ -130,9 +170,20 @@ class Library:
     def delete(self, db, owner, document_id):
         doc = self.get(db, owner, document_id, lock=True)
         storage_id = doc.storage_id
+        scope = doc.storage_scope
+        if scope is not None:
+            db.add(PendingPDFCleanup(storage_id=storage_id, owner_id=owner, storage_scope=scope, available_at=utcnow()))
         db.delete(doc)
         db.commit()
-        self._cleanup(owner, storage_id)
+        self._remove_local_file(self.indexes, owner, storage_id)
+        if scope is None:
+            self._remove_local_file(self.pdfs, owner, storage_id)
+        elif self.remote_pdfs is not None and self.remote_pdfs.scope == scope:
+            try:
+                cleanup_ready_pdfs(db, self.remote_pdfs, storage_id=storage_id)
+            except SQLAlchemyError:
+                db.rollback()
+                logger.warning("The committed private PDF deletion remains queued for cleanup.")
 
     def load_indexes(self, db, owner, document_ids=None):
         query = self.documents(db, owner)
@@ -153,15 +204,18 @@ class Library:
                           .order_by(DocumentChunk.position)).all()
         chunks = [Chunk(row.page, row.text) for row in rows]
         if doc.embedding_model == self.settings.embedding_model:
-            try:
-                payload = self.indexes.read(doc.owner_id, doc.storage_id)
-                if sha256(payload).hexdigest() == doc.index_hash:
-                    index = faiss.deserialize_index(np.frombuffer(payload, dtype=np.uint8))
-                    if index.ntotal == len(chunks) and index.d * 4 == len(rows[0].vector):
-                        return IndexedDocument(document_info(doc), VectorIndex.from_index(chunks, index))
-            except (OSError, RuntimeError):
-                pass
+            if self.indexes is not None:
+                try:
+                    payload = self.indexes.read(doc.owner_id, doc.storage_id)
+                    if sha256(payload).hexdigest() == doc.index_hash:
+                        index = faiss.deserialize_index(np.frombuffer(payload, dtype=np.uint8))
+                        if index.ntotal == len(chunks) and index.d * 4 == len(rows[0].vector):
+                            return IndexedDocument(document_info(doc), VectorIndex.from_index(chunks, index))
+                except (OSError, RuntimeError):
+                    pass
             vectors = np.stack([np.frombuffer(row.vector, dtype="<f4") for row in rows])
+            if self.indexes is None:
+                return IndexedDocument(document_info(doc), VectorIndex(chunks, vectors))
         else:
             vectors = np.asarray(self.rag._embed([chunk.text for chunk in chunks]), dtype="<f4")
             for row, vector in zip(rows, vectors, strict=True):
@@ -169,7 +223,7 @@ class Library:
             doc.embedding_model = self.settings.embedding_model
         rebuilt = VectorIndex(chunks, vectors)
         payload = faiss.serialize_index(rebuilt.index).tobytes()
-        self.indexes.write(doc.owner_id, doc.storage_id, payload)
+        self._cache_index(doc.owner_id, doc.storage_id, payload)
         doc.index_hash = sha256(payload).hexdigest()
         return IndexedDocument(document_info(doc), rebuilt)
 
@@ -177,7 +231,7 @@ class Library:
         # The caller owns the row lock. A failed transaction keeps the old chunk snapshot;
         # a mismatched file digest is rebuilt from that committed snapshot on the next read.
         try:
-            pdf = self.pdfs.read(doc.owner_id, doc.storage_id)
+            pdf = self.read_pdf(doc)
             ocr_pages = []
             pages = extract_structured_pages(pdf, max(doc.page_count, self.settings.max_pdf_pages),
                                              ocr_settings=self.settings, ocr_report=ocr_pages)
@@ -201,5 +255,5 @@ class Library:
         doc.ocr_pages = ocr_pages
         doc.index_hash = sha256(payload).hexdigest()
         db.flush()
-        self.indexes.write(doc.owner_id, doc.storage_id, payload)
+        self._cache_index(doc.owner_id, doc.storage_id, payload)
         return IndexedDocument(document_info(doc), index)

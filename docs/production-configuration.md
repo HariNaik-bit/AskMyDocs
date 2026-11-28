@@ -12,6 +12,10 @@
 | CORS_ORIGINS | JSON array with the exact approved frontend HTTPS origin |
 | TRUSTED_HOSTS | JSON array of exact backend and probe hostnames, including 127.0.0.1 for the image's local probe |
 | PDF_STORAGE_PATH / FAISS_STORAGE_PATH | /data/pdf and /data/faiss on the mounted data volume |
+| PDF_STORAGE_BACKEND | Defaults to local. Set to supabase to store new PDFs in the configured private bucket |
+| SUPABASE_STORAGE_URL / SUPABASE_STORAGE_BUCKET / SUPABASE_STORAGE_KEY | Set together for the Supabase project and private bucket. Keep the server key in backend secrets |
+| FAISS_CACHE_ENABLED | Defaults to true. Set to false to reconstruct FAISS from PostgreSQL vectors on an ephemeral backend |
+| CONTAINER_HEALTH_PATH | Defaults to /ready in Docker. Use /health for continuous cloud liveness to avoid quota-consuming readiness probes |
 | HF_HOME / EMBEDDING_REVISION | Set by the image. MiniLM revision is downloaded at build time |
 | MAX_PDF_MB / MAX_PDF_PAGES / OCR_MAX_PAGES | Defaults 10 / 200 / 12. Validate channel limits before increasing |
 | AI_REQUESTS_PER_MINUTE / AI_REQUESTS_GLOBAL_PER_MINUTE | Defaults 12 / 30. Begin below the project Gemini allowance |
@@ -23,3 +27,5 @@ Generate the JWT secret and put the result directly in your backend secret manag
 SQLAlchemy uses psycopg, a five-connection pool with two overflow connections, pre-ping, a five-second connection and checkout timeout, and five-minute recycling. Use the direct Neon URL for Alembic and administrative backups. For a single worker the same direct endpoint is the simplest initial runtime setup. Evaluate the provider's pooled endpoint before scaling and confirm transactions and connection limits. The Linux TLS trust store is installed in the image.
 
 The application bounds uploads before buffering using a process-wide semaphore. The AI quotas and authentication limits are in-memory and reset on restart. A public multi-instance release requires shared limits. Per-request model calls, model duration and OCR work also have independent bounds.
+
+See [storage and recovery](storage.md) for migration revision 0004, backend-only bucket settings and cleanup of interrupted writes.

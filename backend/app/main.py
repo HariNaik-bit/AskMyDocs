@@ -59,7 +59,7 @@ class OperationalHeaders:
         await self.app(scope, receive, add_headers)
 
 
-def create_app(settings: Settings | None = None, *, encoder=None, generator=None) -> FastAPI:
+def create_app(settings: Settings | None = None, *, encoder=None, generator=None, storage_transport=None) -> FastAPI:
     settings = settings if settings is not None else Settings()
     factory = session_factory(settings.database_url) if settings.database_url else None
 
@@ -68,6 +68,7 @@ def create_app(settings: Settings | None = None, *, encoder=None, generator=None
         try:
             yield
         finally:
+            app.state.library.close()
             if factory is not None:
                 factory.kw["bind"].dispose()
 
@@ -86,7 +87,7 @@ def create_app(settings: Settings | None = None, *, encoder=None, generator=None
     app.state.upload_slots = BoundedSemaphore(settings.concurrent_uploads)
     if generator is None:
         generator = GeminiGenerator(settings.gemini_api_key, settings.gemini_model, settings.rag_output_tokens)
-    app.state.library = Library(settings, RagEngine(settings, generator, encoder))
+    app.state.library = Library(settings, RagEngine(settings, generator, encoder), storage_transport=storage_transport)
     app.include_router(auth.router)
     app.include_router(documents.router)
     app.include_router(conversations.router)
@@ -107,9 +108,15 @@ def create_app(settings: Settings | None = None, *, encoder=None, generator=None
                 raise OSError("Database is unset")
             with factory() as session:
                 session.execute(text("SELECT 1"))
-            for directory in (settings.pdf_storage_path, settings.faiss_storage_path):
-                directory.mkdir(parents=True, exist_ok=True)
-                with TemporaryFile(dir=directory):
+            library = app.state.library
+            if library.remote_pdfs is not None:
+                library.remote_pdfs.require_private_bucket()
+            stores = (library.pdfs if settings.pdf_storage_backend == "local" else None, library.indexes)
+            for store in stores:
+                if store is None:
+                    continue
+                store.root.mkdir(parents=True, exist_ok=True)
+                with TemporaryFile(dir=store.root):
                     pass
         except (OSError, SQLAlchemyError):
             return JSONResponse(status_code=503, content={"status": "unavailable"})

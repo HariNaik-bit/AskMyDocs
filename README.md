@@ -115,7 +115,7 @@ AskMyDocs addresses the time and uncertainty of searching long PDFs manually. It
 | --- | --- |
 | How it works | [Architecture](docs/architecture.md), [database and auth](docs/database.md), [OCR](docs/ocr.md), [API](docs/api.md) |
 | Quality and security | [Evaluation](docs/evaluation.md), [Phase 5.1 results](docs/phase5.1-report.md), [security](docs/security.md), [resource profile](docs/resource-profile.md) |
-| Local and hosted setup | [Docker and deployment](docs/deployment.md), [production variables](docs/production-configuration.md), [hosting comparison](docs/hosting.md), [card-free Windows hosting runbook](docs/local-funnel-deployment.md), [Phase 6 status](docs/phase6-report.md) |
+| Local and hosted setup | [Docker and deployment](docs/deployment.md), [production variables](docs/production-configuration.md), [card-free cloud release plan](docs/cloud-free-deployment.md), [storage and recovery](docs/storage.md), [Phase 6 status](docs/phase6-report.md) |
 | Portfolio | [Resume bullets](docs/resume-project.md), [interview guide](docs/interview-preparation.md), [demo script](docs/demo-video-script.md) |
 
 The Phase 5.1 live holdout measured 18/20 strict fact matches and a 2.60-second mean on 20 synthetic questions. Public URLs and production measurements await approval and verification. The benchmark does not cover every document type. Current engineering limits include one-worker in-memory quotas, local volume storage, and incomplete handling of noisy OCR and unsupported paraphrases.

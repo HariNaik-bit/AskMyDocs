@@ -43,12 +43,17 @@ class Document(Base):
         UniqueConstraint("owner_id", "content_hash", name="uq_document_owner_hash"),
         CheckConstraint("size > 0 AND page_count > 0 AND chunk_count > 0", name="ck_document_counts"),
         CheckConstraint("chunk_size > chunk_overlap AND chunk_overlap >= 0", name="ck_document_chunk_config"),
+        CheckConstraint("(storage_backend = 'local' AND storage_scope IS NULL) OR "
+                        "(storage_backend = 'supabase' AND storage_scope IS NOT NULL)",
+                        name="ck_document_storage_location"),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     owner_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     original_name: Mapped[str] = mapped_column(String(255))
     storage_id: Mapped[UUID] = mapped_column(unique=True, default=uuid4)
+    storage_backend: Mapped[str] = mapped_column(String(16), default="local", server_default="local")
+    storage_scope: Mapped[str | None] = mapped_column(String(255))
     size: Mapped[int] = mapped_column(BigInteger)
     page_count: Mapped[int]
     content_hash: Mapped[str] = mapped_column(String(64))
@@ -76,6 +81,16 @@ class DocumentChunk(Base):
     text: Mapped[str] = mapped_column(Text)
     position: Mapped[int]
     vector: Mapped[bytes] = mapped_column(LargeBinary)
+
+
+class PendingPDFCleanup(Base):
+    """A remote upload reservation or a retryable delete after document removal."""
+
+    __tablename__ = "pending_pdf_cleanup"
+    storage_id: Mapped[UUID] = mapped_column(primary_key=True)
+    owner_id: Mapped[UUID]
+    storage_scope: Mapped[str] = mapped_column(String(255))
+    available_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
 
 
 class Conversation(Base):

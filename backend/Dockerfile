@@ -22,5 +22,5 @@ COPY alembic.ini .
 COPY --chmod=755 docker-entrypoint.sh .
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=8s --start-period=45s \
-  CMD python -c "import os,urllib.request; urllib.request.urlopen('http://127.0.0.1:'+os.environ['PORT']+'/ready', timeout=6)"
+  CMD python -c "import os,urllib.request; urllib.request.urlopen('http://127.0.0.1:'+os.environ['PORT']+os.getenv('CONTAINER_HEALTH_PATH','/ready'), timeout=6)"
 ENTRYPOINT ["./docker-entrypoint.sh"]

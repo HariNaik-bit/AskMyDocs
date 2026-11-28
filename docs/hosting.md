@@ -1,6 +1,6 @@
 # Backend hosting options
 
-For the current zero-budget, card-free decision, use the [Windows hosting runbook](local-funnel-deployment.md). The comparison below records the earlier provider options. The [Linux reference and Render cap report](render-free-evaluation.md) contains the measured OCR-inclusive results.
+For the current cloud-only, card-free decision, use the [cloud feasibility report](cloud-free-deployment.md). The comparison below records the earlier provider options. The [Linux reference and Render cap report](render-free-evaluation.md) contains the measured OCR-inclusive results.
 
 | Provider | Resource and cost fit | Constraints |
 | --- | --- | --- |

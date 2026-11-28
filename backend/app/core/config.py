@@ -52,6 +52,11 @@ class Settings(BaseSettings):
     jwt_secret_path: Path = DATA_DIRECTORY / ".jwt-secret"
     pdf_storage_path: Path = DATA_DIRECTORY / "pdf"
     faiss_storage_path: Path = DATA_DIRECTORY / "faiss"
+    pdf_storage_backend: Literal["local", "supabase"] = "local"
+    supabase_storage_url: str = ""
+    supabase_storage_bucket: str = ""
+    supabase_storage_key: str = Field(default="", repr=False)
+    faiss_cache_enabled: bool = True
     cors_origins: list[str] = [
         "http://localhost:5173", "http://127.0.0.1:5173",
         "http://localhost:5174", "http://127.0.0.1:5174",
@@ -67,6 +72,9 @@ class Settings(BaseSettings):
             raise ValueError("JWT_SECRET_KEY must contain at least 32 bytes")
         if "*" in self.cors_origins or "*" in self.trusted_hosts:
             raise ValueError("Use explicit CORS origins and trusted hosts")
+        object_settings = (self.supabase_storage_url, self.supabase_storage_bucket, self.supabase_storage_key)
+        if (self.pdf_storage_backend == "supabase" or any(object_settings)) and not all(object_settings):
+            raise ValueError("Set the Supabase Storage URL, private bucket and server key together")
         if self.app_env == "production":
             from app.database import postgres_url
 

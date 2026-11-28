@@ -163,7 +163,7 @@ def preview_image(document_id, page, request, user, db):
     if page > doc.page_count:
         raise HTTPException(404, "Page not found.")
     try:
-        pdf = request.app.state.library.pdfs.read(user.id, doc.storage_id)
+        pdf = request.app.state.library.read_pdf(doc)
         image = render_page(pdf, page)
     except FileNotFoundError:
         raise HTTPException(404, "The PDF file is unavailable.") from None
