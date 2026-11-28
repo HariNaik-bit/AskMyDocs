@@ -29,3 +29,11 @@ $env:PYTHONPATH = 'backend'
 ## Next checkpoint
 
 Approve a GitHub owner and repository visibility, and separately approve the initial push if desired. Choose a backend option from the [hosting comparison](hosting.md). Database provisioning and migrations, backend deployment, Vercel deployment, and the final release remain separate approvals. After GitHub or local Docker is available, run the Linux checks before exposing the app. See the [deployment runbook](deployment.md) and [production acceptance checklist](production-verification.md).
+
+## GitHub and Linux checkpoint
+
+The approved public repository is [HariNaik-bit/AskMyDocs](https://github.com/HariNaik-bit/AskMyDocs). The local branch was renamed to main and tracks origin/main. The three unrelated signup edits are still outside the publication commits. The credential scan and historical path and file-signature checks found no matches for configured credentials or private PDFs, database files, or archives. Public evaluation aggregates and two landing screenshots are synthetic or public-facing materials.
+
+[GitHub Actions run 46144377777](https://github.com/HariNaik-bit/AskMyDocs/actions/runs/46144377777) passed on commit 4ab6f2a. Linux passed 78 backend tests at 90.83% coverage, including real MiniLM embeddings and OCR, and 13 frontend tests with a successful production build. Debian containers built and passed readiness, login, synthetic scanned PDF OCR, FAISS indexing and search, page preview and restart persistence on both amd64 and native arm64. Backend working sets sampled after restart and warm search were 431.7 MiB and 448.6 MiB, respectively, with a 2 GiB limit. These are CI snapshots, not production peaks. The earlier CI-only readiness test and trusted-host smoke assumptions were fixed without weakening runtime validation.
+
+Windows Smart App Control was On. Code Integrity 3077 and associated 3033/3089 events confirmed VerifiedAndReputableDesktop blocked the unsigned DLL. Host security settings remain unchanged. Oracle Always Free is the preferred cloud candidate if home-region Arm capacity is available. No hosting resources, cloud database, live deployment, billing changes or release tag were created.

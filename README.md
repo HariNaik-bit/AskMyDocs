@@ -119,3 +119,5 @@ AskMyDocs addresses the time and uncertainty of searching long PDFs manually. It
 | Portfolio | [Resume bullets](docs/resume-project.md), [interview guide](docs/interview-preparation.md), [demo script](docs/demo-video-script.md) |
 
 The Phase 5.1 live holdout measured 18/20 strict fact matches and a 2.60-second mean on 20 synthetic questions. Public URLs and production measurements await approval and verification. The benchmark does not cover every document type. Current engineering limits include one-worker in-memory quotas, local volume storage, and incomplete handling of noisy OCR and unsupported paraphrases.
+
+Public source repository and [Linux CI verification](https://github.com/HariNaik-bit/AskMyDocs/actions/runs/46144377777) are available on [GitHub](https://github.com/HariNaik-bit/AskMyDocs). The live demo remains pending cloud approval.
