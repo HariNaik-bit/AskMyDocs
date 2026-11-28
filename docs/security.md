@@ -31,3 +31,7 @@ sequenceDiagram
 ## Phase 5 benchmark boundary
 
 Live benchmark inputs are synthetic. User files are excluded from benchmark reports and provider calls. PostgreSQL integration and load verification use a unique test schema with isolated storage. The dashboard bundle contains aggregate metrics only.
+
+## Phase 5.1
+
+See the [dependency audit and remediated tooling versions](dependency-audit.md). Synthetic provider traces are opt-in evaluation artifacts and the dashboard uses aggregate metrics.

@@ -155,3 +155,7 @@ The live smoke test verified three expected answers and three returned citations
 ## Phase 5
 
 See the [Phase 5 checkpoint](phase5-report.md) for paired live and mocked measurements, and [performance](performance.md) for the local PostgreSQL workload. The fixture rubric checks facts and citations separately. Full suite coverage measures app statements.
+
+## Phase 5.1
+
+See the [live regression and holdout results](phase5.1-report.md) and the [four-case diagnosis](accuracy-improvements.md).

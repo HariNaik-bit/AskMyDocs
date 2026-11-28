@@ -100,3 +100,5 @@ Phase 4 adds [local OCR](docs/ocr.md), [advanced tools and evidence checks](docs
 ## Phase 5 evaluation
 
 Run the 50-case synthetic benchmark in local, mocked or explicitly budgeted live mode. See [reproduction commands](docs/evaluation.md), the [paired results](docs/phase5-report.md) and [performance measurements](docs/performance.md). The dashboard shows benchmark aggregates separately from private activity. Production deployment remains Phase 6.
+
+Phase 5.1 adds a [live regression and fresh holdout report](docs/phase5.1-report.md), [dependency audit](docs/dependency-audit.md), and [single-worker resource profile](docs/resource-profile.md). Use a supported Node 22.12+ or Node 24 release for frontend tests.

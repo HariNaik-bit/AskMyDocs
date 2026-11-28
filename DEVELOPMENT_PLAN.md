@@ -10,3 +10,7 @@
 ### Phase 5 checkpoint
 
 The synthetic benchmark, bounded local PostgreSQL workload and operation-level regression tests are implemented. The live accuracy target remains open. Prioritize the recurring list, summary and OCR failures and repeat the same holdout before interpreting changes in live accuracy.
+
+### Phase 5.1
+
+Verified the four failed regression cases and scored the separate 20-question holdout. Remaining items include evidence checks for model-emitted source markers, broader OCR validation and target deployment profiling. Phase 6 requires explicit approval.

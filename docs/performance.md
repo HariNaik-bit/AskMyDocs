@@ -19,3 +19,7 @@ Cold first embedding and model initialization took 9.42 s in the Phase 5 live ru
 The bounded load check ran 42 mixed requests at each of 1, 5, 10 and 20 concurrent workers. All 168 completed successfully. Approximate throughput was 71, 51, 61 and 63 requests/s. P95 was 29, 217, 335 and 545 ms. The workload covered health, profile, listing, preview, search and chat with a mocked provider. It did not measure concurrent provider requests or streaming throughput. To rerun, set `ASKMYDOCS_TEST_DATABASE_URL` to an isolated PostgreSQL database and `ASKMYDOCS_LOAD_REPORT` to an absolute output path, then run `pytest tests/test_phase5_load.py` from the backend directory with the project virtual environment.
 
 The final-suite repeat also finished 168/168 requests. P95 at 1, 5, 10 and 20 workers was 47, 159, 413 and 480 ms respectively. Variation between the two runs is visible at each concurrency.
+
+## Phase 5.1
+
+See the measured [Windows process resource profile](resource-profile.md) and [paired live response timings](phase5.1-report.md).

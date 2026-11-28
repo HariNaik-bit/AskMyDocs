@@ -43,7 +43,7 @@ class BudgetGemini(GeminiGenerator):
         self.calls += 1
         if self.trace is None:
             return super().generate(payload, **kwargs)
-        record = {"context": payload}
+        record = {"context": dict(payload)}
         self.trace.append(record)
         reply = super().generate(payload, **kwargs)
         record["parsed_reply"] = reply.model_dump() if reply else None
@@ -106,8 +106,9 @@ def strategy(engine, request, docs):
     query = normalized(embed([request.question]))[0].reshape(1, -1)
     semantic = sorted(((value, doc.info, chunk) for doc in docs
                        for value, chunk in doc.index.search(query, 15)), key=lambda row: -row[0])
-    lexical = [record for value, record in sorted(zip(bm25(set(words(request.question)), records), records),
-                                                  key=lambda row: -row[0]) if value > 0]
+    ranked_lexical = sorted(zip(bm25(set(words(request.question)), records), records),
+                            key=lambda row: -row[0])
+    lexical = [record for value, record in ranked_lexical if value > 0]
     tool = select_tool(request)
     start = perf_counter()
     if tool == "summary":
@@ -119,6 +120,10 @@ def strategy(engine, request, docs):
         adaptive = retrieve(engine.settings, embed, request.question, request.previous_questions, docs).hits
     return {"semantic": flatten([(doc, chunk) for _, doc, chunk in semantic]),
             "lexical": flatten(lexical), "hybrid": flatten(adaptive),
+            "scores": {
+                "semantic": [(doc.name, chunk.page, chunk.text, float(value)) for value, doc, chunk in semantic],
+                "bm25": [(doc.name, chunk.page, chunk.text, value) for value, (doc, chunk) in ranked_lexical],
+            },
             "adaptive_ms": (perf_counter() - start) * 1000}
 
 
@@ -150,7 +155,8 @@ def evaluate(args):
                              tool="comparison" if case.tool == "comparison" else "auto")
         results = strategy(engine, request, selected)
         row["retrieval"] = {f"{name}@{k}": retrieval_metrics(case, hits, k)
-                            for name, hits in results.items() if name != "adaptive_ms" for k in (3, 5, 10, 15)}
+                            for name in ("semantic", "lexical", "hybrid") if (hits := results.get(name)) is not None
+                            for k in (3, 5, 10, 15)}
         row["retrieval"]["adaptive"] = retrieval_metrics(case, results.get("hybrid", []),
                                                          max(1, len(results.get("hybrid", []))))
         row["retrieval_ms"] = round(results.get("adaptive_ms", 0), 3)
@@ -158,7 +164,7 @@ def evaluate(args):
             row["diagnostics"] = dict(question=case.question, expected_facts=case.facts,
                                       expected_citations=case.evidence, extracted=flatten(
                                           [(doc.info, chunk) for doc in selected for chunk in doc.index.chunks]),
-                                      retrieved=results.get("hybrid", []), model=[], ocr=[
+                                      retrieved=results.get("hybrid", []), scores=results.get("scores"), model=[], ocr=[
                                           (doc.info.name, doc.info.ocr_pages) for doc in selected])
             if isinstance(provider, BudgetGemini):
                 provider.trace = row["diagnostics"]["model"]
@@ -217,6 +223,7 @@ def summarize(rows):
     return dict(n=len(evaluated), selected=len(rows), completion=ratio(len(evaluated), len(rows)),
                 execution_errors=sum(row["state"] == "execution_error" for row in rows),
                 strict_accuracy=ratio(sum(map(correct, evaluated)), len(evaluated)),
+                strict_all_selected=ratio(sum(map(correct, evaluated)), len(rows)),
                 partial_credit=ratio(sum(row["credit"] for row in evaluated), len(evaluated)),
                 answerable_accuracy=ratio(sum(map(correct, answerable)), len(answerable)),
                 abstention_accuracy=ratio(sum(map(correct, unanswerable)), len(unanswerable)),
@@ -246,7 +253,7 @@ def write_reports(report, output, baseline=None):
     lines = [f"# {report['revision']} · {report['mode']} · {report['dataset']}", "",
              "| Metric | Baseline | Current |", "| --- | ---: | ---: |"]
     old = baseline["summary"] if baseline else {}
-    for key in ("n", "completion", "strict_accuracy", "partial_credit", "citation_correctness",
+    for key in ("n", "completion", "strict_accuracy", "strict_all_selected", "partial_credit", "citation_correctness",
                 "citation_completeness", "citation_provenance", "abstention_accuracy", "human_review"):
         def display(value):
             return "Not evaluated" if value is None else f"{value:.4g}"
