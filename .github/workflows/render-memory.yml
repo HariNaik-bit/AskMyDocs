@@ -1,62 +1,79 @@
-name: Render memory experiment
+name: Card-free cloud resource benchmark
 on:
   push:
     branches: [codex/render-memory]
+    paths:
+      - '.github/workflows/render-memory.yml'
+      - 'experiments/render/**'
   workflow_dispatch:
 permissions:
   contents: read
+
 jobs:
   container:
+    name: ${{ matrix.engine }} / ${{ matrix.profile.name }}
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 24
     strategy:
       fail-fast: false
       matrix:
-        engine: ${{ fromJSON(contains(github.event.head_commit.message || '', '[pytorch-only]') && '["pytorch"]' || '["pytorch","onnx-fp32","onnx-int8"]') }}
+        engine: [pytorch, onnx-fp32, onnx-int8]
+        profile:
+          - name: shared-pool
+            memory: 1024m
+            cpu: '0.5'
+          - name: web-process-limit
+            memory: 256m
+            cpu: '0.5'
+          - name: smaller-northflank-shape
+            memory: 512m
+            cpu: '0.2'
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - name: Build isolated benchmark image
-        run: |
-          case "${{ matrix.engine }}" in
-            pytorch) docker build -t memory-probe backend ;;
-            onnx-fp32) docker build -t memory-probe -f experiments/render/Dockerfile.onnx --build-arg MODEL_FILE=model.onnx . ;;
-            onnx-int8) docker build -t memory-probe -f experiments/render/Dockerfile.onnx --build-arg MODEL_FILE=model_quint8_avx2.onnx . ;;
-          esac
-      - name: Measure 512 MiB capped workload and retrieval
         shell: bash
+        env:
+          ENGINE: ${{ matrix.engine }}
+        run: |
+          mkdir -p benchmark-results
+          case "$ENGINE" in
+            pytorch) image=(docker build -t memory-probe backend) ;;
+            onnx-fp32) image=(docker build -t memory-probe -f experiments/render/Dockerfile.onnx --build-arg MODEL_FILE=model.onnx .) ;;
+            onnx-int8) image=(docker build -t memory-probe -f experiments/render/Dockerfile.onnx --build-arg MODEL_FILE=model_quint8_avx2.onnx .) ;;
+          esac
+          "${image[@]}" 2>&1 | tee benchmark-results/build.log
+      - name: Measure CPU-capped OCR, indexing and retrieval
+        shell: bash
+        env:
+          MEMORY: ${{ matrix.profile.memory }}
+          CPUS: ${{ matrix.profile.cpu }}
         run: |
           set -uo pipefail
           set +e
-          run_probe() {
-            local label=$1; shift
-            local memory=$1; shift
-            local cpu=$1; shift
-            docker run --name "$label" --network none --memory "$memory" --memory-swap "$memory" --cpus "$cpu" \
-              -e OMP_NUM_THREADS=1 -e MKL_NUM_THREADS=1 -e OPENBLAS_NUM_THREADS=1 -e TOKENIZERS_PARALLELISM=false \
-              -v "$PWD/backend/evaluation:/app/evaluation:ro" \
-              -v "$PWD/experiments/render/probe.py:/app/probe.py:ro" --entrypoint python memory-probe /app/probe.py "$@" \
-              > "$label.jsonl" 2> "$label.stderr"
-            local result=$?
-            docker inspect --format "$label exit={{.State.ExitCode}} oom={{.State.OOMKilled}}" "$label" | tee "$label.status"
-            cat "$label.stderr"
-            python -c 'import json,sys; [print(line.rstrip()) for line in open(sys.argv[1]) if line.startswith("{") and json.loads(line).get("stage") != "quality"]' "$label.jsonl"
-            echo "$label command_exit=$result"
-            docker rm "$label"
-            return "$result"
-          }
-          run_probe render-512 512m 0.1 --workers 1 --quality
-          run_probe linux-reference 2g 2 --workers 2 --quality
-          reference_exit=$?
-          docker image inspect --format 'Image bytes={{.Size}}' memory-probe
-          exit "$reference_exit"
+          docker info --format '{{.CgroupVersion}}' > benchmark-results/cgroup-version.txt
+          docker image inspect --format '{{.Size}}' memory-probe > benchmark-results/image-bytes.txt
+          timeout --signal=TERM --kill-after=15s 9m docker run --name cloud-probe --network none \
+            --memory "$MEMORY" --memory-swap "$MEMORY" --cpus "$CPUS" \
+            -e OMP_NUM_THREADS=1 -e MKL_NUM_THREADS=1 -e OPENBLAS_NUM_THREADS=1 -e TOKENIZERS_PARALLELISM=false \
+            -v "$PWD/backend/evaluation:/app/evaluation:ro" \
+            -v "$PWD/experiments/render/probe.py:/app/probe.py:ro" --entrypoint python memory-probe \
+            /app/probe.py --workers 1 --quality --expected-mib "${MEMORY%m}" --expected-cpus "$CPUS" \
+            > benchmark-results/probe.jsonl 2> benchmark-results/probe.stderr
+          result=$?
+          echo "docker_command_exit=$result" | tee benchmark-results/command.status
+          if [[ "$result" == 124 || "$result" == 137 ]]; then
+            docker stop --time 2 cloud-probe >/dev/null 2>&1 || true
+          fi
+          docker inspect --format 'exit={{.State.ExitCode}} oom={{.State.OOMKilled}} error={{.State.Error}}' \
+            cloud-probe | tee benchmark-results/container.status
+          cat benchmark-results/probe.stderr
+          python -c 'import json,sys; [print(line.rstrip()) for line in open(sys.argv[1]) if line.startswith("{") and json.loads(line).get("stage") != "quality"]' benchmark-results/probe.jsonl
+          exit "$result"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: memory-${{ matrix.engine }}
-          path: |
-            *.jsonl
-            *.stderr
-            *.status
+          name: cloud-${{ matrix.engine }}-${{ matrix.profile.name }}
+          path: benchmark-results/
           retention-days: 7
