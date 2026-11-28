@@ -12,3 +12,7 @@ htmlcov/
 coverage/
 *.log
 backend/data/
+.release-backups/
+*.dump
+*.faiss
+frontend/vercel.json

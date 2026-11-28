@@ -1,0 +1,10 @@
+**
+!app/
+!app/**
+!migrations/
+!migrations/**
+!alembic.ini
+!requirements.txt
+!docker-entrypoint.sh
+**/__pycache__
+**/*.pyc
