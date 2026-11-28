@@ -28,6 +28,7 @@ jobs:
         shell: bash
         run: |
           set -uo pipefail
+          set +e
           run_probe() {
             local label=$1; shift
             local memory=$1; shift
@@ -40,14 +41,18 @@ jobs:
             local result=$?
             docker inspect --format "$label exit={{.State.ExitCode}} oom={{.State.OOMKilled}}" "$label"
             cat "$label.stderr"
-            python -c 'import json,sys; [print(line.rstrip()) for line in open(sys.argv[1]) if json.loads(line).get("stage") != "quality"]' "$label.jsonl"
+            python -c 'import json,sys; [print(line.rstrip()) for line in open(sys.argv[1]) if line.startswith("{") and json.loads(line).get("stage") != "quality"]' "$label.jsonl"
             echo "$label command_exit=$result"
             docker rm "$label"
+            return "$result"
           }
           run_probe render-512 512m 0.1 --workers 1
           run_probe linux-reference 2g 2 --workers 2 --quality
+          reference_exit=$?
           docker image inspect --format 'Image bytes={{.Size}}' memory-probe
+          exit "$reference_exit"
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: memory-${{ matrix.engine }}
           path: |

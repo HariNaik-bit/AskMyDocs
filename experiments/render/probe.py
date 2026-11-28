@@ -18,7 +18,7 @@ from app.services.workspace import RagEngine
 from evaluation import holdout51
 from evaluation.dataset import CASES, DOCUMENTS
 from evaluation.metrics import matched_evidence, retrieval_metrics, score
-from evaluation.runner import EvidenceMock, build_indexes, flatten, strategy
+from evaluation.runner import EvidenceMock, build_indexes, strategy
 
 
 class OnnxEncoder:
@@ -49,7 +49,8 @@ class OnnxEncoder:
                 }
                 tokens = self.session.run(None, {item.name: feed[item.name] for item in self.session.get_inputs()})[0]
                 mask = feed["attention_mask"][..., None]
-                pooled = (tokens * mask).sum(axis=1, dtype=np.float32) / mask.sum(axis=1)
+                pooled = (tokens * mask.astype(np.float32)).sum(axis=1, dtype=np.float32)
+                pooled /= mask.sum(axis=1).astype(np.float32)
                 lengths = np.maximum(np.linalg.norm(pooled, axis=1, keepdims=True), 1e-12)
                 vectors.append(np.asarray(pooled / lengths, dtype=np.float32))
             return np.concatenate(vectors)
@@ -130,8 +131,13 @@ def main():
     create_app(settings, encoder=encoder, generator=engine.generator)
     print(json.dumps({"stage": "app_import_idle", "current_mib": cgroup("memory.current"), "peak_mib": cgroup("memory.peak")}))
     started = perf_counter()
-    encoder.encode(["The observatory opens at nine."])
+    sample = encoder.encode(["The observatory opens at nine."])
+    assert sample.shape == (1, 384) and np.isfinite(sample).all()
+    norm = float(np.linalg.norm(sample[0]))
+    if os.getenv("ONNX_GRAPH"):
+        assert abs(norm - 1) < 1e-5
     print(json.dumps({"stage": "warm_encoder", "wall_s": round(perf_counter() - started, 2),
+                      "dimension": sample.shape[1], "vector_norm": norm,
                       "current_mib": cgroup("memory.current"), "peak_mib": cgroup("memory.peak")}))
     data = raster_pdf()
     stop, peak = Event(), [0]
