@@ -3,9 +3,9 @@ import pymupdf
 from evaluation.dataset import DOCUMENTS
 
 
-def pdf_bytes(name):
+def pdf_bytes(name, documents=DOCUMENTS, raster=()):
     with pymupdf.open() as pdf:
-        for number, content in enumerate(DOCUMENTS[name], 1):
+        for number, content in enumerate(documents[name], 1):
             page = pdf.new_page()
             if "|" in content:
                 for row, text in enumerate(content.splitlines()):
@@ -16,7 +16,7 @@ def pdf_bytes(name):
             elif name == "columns":
                 for x, column in zip((45, 326), content.split("\n\n"), strict=True):
                     page.insert_textbox(pymupdf.Rect(x, 50, x + 235, 460), column, fontsize=13)
-            elif name == "scan" or name == "mixed" and number == 2:
+            elif name in raster or name == "scan" or name == "mixed" and number == 2:
                 with pymupdf.open() as original:
                     source = original.new_page()
                     source.insert_textbox(pymupdf.Rect(55, 90, 525, 360), content, fontsize=20)

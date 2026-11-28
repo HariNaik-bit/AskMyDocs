@@ -6,6 +6,7 @@ import pytest
 from app.rag.verification import assess
 from app.schemas.workspace import Answer, Citation
 from evaluation.dataset import CASES, DOCUMENTS
+from evaluation import holdout51
 from evaluation.metrics import retrieval_metrics, score
 from evaluation.runner import summarize
 
@@ -18,6 +19,16 @@ def test_dataset_is_fixed_and_split():
         assert case.docs and set(case.docs) <= set(DOCUMENTS)
         assert all(name in case.docs and 1 <= page <= len(DOCUMENTS[name]) for name, page, _ in case.evidence)
         assert bool(case.facts) == bool(case.evidence) == case.answerable
+
+
+def test_phase51_holdout_is_independent():
+    assert len(holdout51.CASES) >= 20
+    assert len({case.id for case in holdout51.CASES}) == len(holdout51.CASES)
+    assert {case.id for case in holdout51.CASES}.isdisjoint(case.id for case in CASES)
+    assert set(holdout51.DOCUMENTS).isdisjoint(DOCUMENTS)
+    for case in holdout51.CASES:
+        assert case.docs and set(case.docs) <= set(holdout51.DOCUMENTS)
+        assert all(1 <= page <= len(holdout51.DOCUMENTS[name]) for name, page, _ in case.evidence)
 
 
 def test_retrieval_credit_is_for_spans_and_not_just_page_numbers():

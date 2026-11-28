@@ -22,6 +22,7 @@ from app.services.layout import extract_structured_pages
 from app.services.workspace import RagEngine
 from evaluation.dataset import CASES, DOCUMENTS, VERSION
 from evaluation.fixtures import pdf_bytes
+from evaluation import holdout51
 from evaluation.metrics import contains, latency, retrieval_metrics, score
 
 
@@ -34,12 +35,19 @@ class BudgetGemini(GeminiGenerator):
         super().__init__(settings.gemini_api_key, settings.gemini_model)
         self.budget = budget
         self.calls = 0
+        self.trace = None
 
     def generate(self, payload, **kwargs):
         if self.calls >= self.budget:
             raise BudgetExhausted
         self.calls += 1
-        return super().generate(payload, **kwargs)
+        if self.trace is None:
+            return super().generate(payload, **kwargs)
+        record = {"context": payload}
+        self.trace.append(record)
+        reply = super().generate(payload, **kwargs)
+        record["parsed_reply"] = reply.model_dump() if reply else None
+        return reply
 
 
 class EvidenceMock:
@@ -59,11 +67,11 @@ class EvidenceMock:
                                evidence=quotes[:32])
 
 
-def build_indexes(settings, encoder):
+def build_indexes(settings, encoder, fixtures=DOCUMENTS, raster=()):
     documents = {}
     timing = {"pdf_layout": [], "chunking": [], "embedding": [], "indexing": [], "ocr": []}
-    for name, pages in DOCUMENTS.items():
-        content = pdf_bytes(name)
+    for name, pages in fixtures.items():
+        content = pdf_bytes(name, fixtures, raster)
         report = []
         start = perf_counter()
         blocks = extract_structured_pages(content, 100, ocr_settings=settings, ocr_report=report)
@@ -119,10 +127,13 @@ def evaluate(args):
     if args.mode == "live" and not settings.gemini_api_key:
         raise SystemExit("GEMINI_API_KEY is required for live evaluation")
     encoder = SentenceEncoder(settings.embedding_model)
-    docs, timing = build_indexes(settings, encoder)
+    fresh = args.dataset == "holdout51"
+    version = holdout51.VERSION if fresh else VERSION
+    docs, timing = (build_indexes(settings, encoder, holdout51.DOCUMENTS, holdout51.RASTER)
+                    if fresh else build_indexes(settings, encoder))
     provider = BudgetGemini(settings, args.budget) if args.mode == "live" else EvidenceMock()
     engine = RagEngine(settings, provider, encoder)
-    cases = [case for case in CASES if (args.split == "all" or case.split == args.split)
+    cases = [case for case in (holdout51.CASES if fresh else CASES) if (fresh or args.split == "all" or case.split == args.split)
              and (not args.category or args.category == case.category)
              and (not args.case or case.id in args.case)]
     if not cases:
@@ -143,6 +154,14 @@ def evaluate(args):
         row["retrieval"]["adaptive"] = retrieval_metrics(case, results.get("hybrid", []),
                                                          max(1, len(results.get("hybrid", []))))
         row["retrieval_ms"] = round(results.get("adaptive_ms", 0), 3)
+        if args.trace:
+            row["diagnostics"] = dict(question=case.question, expected_facts=case.facts,
+                                      expected_citations=case.evidence, extracted=flatten(
+                                          [(doc.info, chunk) for doc in selected for chunk in doc.index.chunks]),
+                                      retrieved=results.get("hybrid", []), model=[], ocr=[
+                                          (doc.info.name, doc.info.ocr_pages) for doc in selected])
+            if isinstance(provider, BudgetGemini):
+                provider.trace = row["diagnostics"]["model"]
         if quota or args.mode == "local" and case.tool != "catalog" and case.answerable:
             rows.append(row | {"state": "not_evaluated", "reason": "quota" if quota else "local retrieval only"})
             continue
@@ -162,11 +181,13 @@ def evaluate(args):
             rows.append(row | {"state": "execution_error", "reason": "quota" if quota else "provider unavailable"})
             continue
         row.update(score(case, answer, {doc.info.id: doc for doc in selected}))
-        rows.append(row | dict(state="evaluated", answer=answer.answer, actual_tool=answer.tool,
+        rows.append(row | dict(state="evaluated", answer=answer.answer,
+                               citations=[item.model_dump(mode="json") for item in answer.citations],
+                               actual_tool=answer.tool,
                                expected_tool=case.tool, generation_ms=answer.generation_ms,
                                verification_ms=answer.verification_ms, total_ms=(perf_counter()-started)*1000,
                                model_calls=answer.model_calls))
-    return dict(dataset=VERSION, date=datetime.now(timezone.utc).isoformat(), mode=args.mode,
+    return dict(dataset=version, date=datetime.now(timezone.utc).isoformat(), mode=args.mode,
                 model=settings.gemini_model, split=args.split, revision=args.label,
                 environment=dict(platform=platform.system(), python=platform.python_version(), cpu_count=os.cpu_count()),
                 model_calls=getattr(provider, "calls", 0), summary=summarize(rows),
@@ -238,6 +259,8 @@ def write_reports(report, output, baseline=None):
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--mode", choices=["local", "mocked", "live"], default="local")
+    cli.add_argument("--dataset", choices=["phase5", "holdout51"], default="phase5")
+    cli.add_argument("--trace", action="store_true", help="Include synthetic evidence and parsed model outputs")
     cli.add_argument("--split", choices=["all", "development", "holdout"], default="all")
     cli.add_argument("--category")
     cli.add_argument("--case", nargs="+")
