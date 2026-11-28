@@ -7,7 +7,8 @@ import pymupdf
 
 
 def call(path, *, method="GET", body=None, headers=None):
-    headers = headers or {}
+    # Match the public loopback Host while routing through Compose's private DNS.
+    headers = {"Host": "localhost:5180"} | (headers or {})
     if isinstance(body, dict):
         body = json.dumps(body).encode()
         headers = headers | {"Content-Type": "application/json"}
