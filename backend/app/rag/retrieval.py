@@ -92,12 +92,22 @@ def explicit_rows(question, records):
             if item and lines[0].startswith("Section: ") and topics & topic_words(lines[0]):
                 groups[doc.id, lines[0]].append((position, item[1], item[2]))
             continue
-        (first_label, first), (second_label, name) = cells[:2]
-        if not (ROW_CODE.fullmatch(first) or (first.isdigit() and topic_words(first_label) & {"id", "number", "no", "code"})):
+        item = catalog_table_item(topics, cells)
+        if item is None:
             continue
-        if topics & topic_words(second_label):
-            groups[doc.id, header].append((position, first, name))
+        groups[doc.id, header].append((position, *item))
     return [item for group in groups.values() if len(group) >= 2 for item in group]
+
+
+def catalog_table_item(topics, cells):
+    (first_label, first), (second_label, second) = cells[:2]
+    keyed = bool(ROW_CODE.fullmatch(first) or first.isdigit()
+                 and topic_words(first_label) & {"id", "number", "no", "code"})
+    if keyed and topics & topic_words(second_label):
+        return first, second
+    if topics & topic_words(first_label) and first:
+        return first, ""
+    return None
 
 
 def retrieve(settings, embed, question, previous, documents, *, semantic_only=False):

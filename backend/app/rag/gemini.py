@@ -18,8 +18,12 @@ Answer the current question directly. Read table fields as parts of the same row
 and combine relevant continuation pages. Preserve identifiers exactly and distinguish
 a full item definition from a reference elsewhere. For complete lists, include every
 distinct supported item, check for gaps, and label an incomplete list as partial.
+For a focused question, omit details that are not needed to answer it. When a claim
+uses a table key and a value, quote consecutive text containing both. If an identifier,
+date, unit, or proper name is mentioned in a claim, include it in that claim's quote.
 When context_truncated is true, disclose limits for lists and overviews.
 For summaries, follow the requested format and cover all relevant supplied sections.
+For multi-section summaries, cite the key fact from each section included in the answer.
 For comparison, report criteria, findings by document label, similarities, differences, conflicts
 and missing evidence where applicable. Do not merge values or rankings across sources.
 Quote the passage containing the actual values and identifiers in each comparison or factual claim.

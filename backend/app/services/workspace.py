@@ -4,7 +4,7 @@ from time import perf_counter
 
 from app.core.config import Settings
 from app.rag.index import Chunk, SentenceEncoder
-from app.rag.retrieval import NUMBERED_LINE, retrieve, table_cells
+from app.rag.retrieval import IDENTIFIER, NUMBERED_LINE, catalog_table_item, retrieve, table_cells, topic_words
 from app.rag.tools import action_plan, select_tool
 from app.rag.verification import assess
 from app.rag.gemini import GeminiGenerator
@@ -68,10 +68,11 @@ class RagEngine:
             items = []
             citations = []
             seen = set()
+            topics = topic_words(request.question)
             for document, chunk in hits:
                 _, cells = table_cells(chunk)
                 if len(cells) >= 2:
-                    (_, code), (_, name) = cells[:2]
+                    code, name = catalog_table_item(topics, cells)
                     row = chunk.text.split("Table columns: ", 1)[-1].split("\n", 1)[-1]
                 else:
                     row = chunk.text.splitlines()[-1]
@@ -81,7 +82,7 @@ class RagEngine:
                 if key in seen:
                     continue
                 seen.add(key)
-                items.append(f"- **{code}** — {name}")
+                items.append(f"- **{code}** — {name}" if name else f"- **{code}**")
                 citations.append(Citation(document_id=document.id, document_name=document.name,
                                           page=chunk.page, excerpt=" ".join(row.split())))
             expected = re.search(r"\ball\s+(\d+)\b", request.question, re.I)
@@ -137,7 +138,7 @@ class RagEngine:
             if generated.insufficient or not generated.answer.strip():
                 break
             start = perf_counter()
-            citations = verified_citations(generated.evidence, hits)
+            citations = verified_citations(generated.evidence, hits, answer=generated.answer)
             support = assess(generated.answer, citations, payload["question"],
                              labels if payload.get("response_mode") == "comparison" else None)
             verification += (perf_counter() - start) * 1000
@@ -146,10 +147,9 @@ class RagEngine:
                 if support == "partial" and allow_retry:
                     answer = "Some claims have limited supporting evidence.\n\n" + answer
                 break
-            if not citations:
-                break
             citations = []
-            context["correction"] = "Use only numbers and identifiers present in the cited quotes."
+            context["correction"] = ("Copy exact supporting spans from the provided source IDs. "
+                                     "Include identifiers and values together or omit unsupported details.")
         return Answer(
             answer=answer, citations=citations, retrieval_ms=0, generation_ms=round(generation, 2),
             verification_ms=round(verification, 2), support=support, model_calls=calls, retrieved_chunks=len(hits),
@@ -159,7 +159,7 @@ class RagEngine:
         return retrieve(self.settings, self._embed, question, [], documents, semantic_only=True).hits
 
 
-def verified_citations(evidence, hits: list[tuple[DocumentInfo, Chunk]]) -> list[Citation]:
+def verified_citations(evidence, hits: list[tuple[DocumentInfo, Chunk]], *, answer="") -> list[Citation]:
     citations = []
     seen = set()
     for item in evidence:
@@ -167,8 +167,27 @@ def verified_citations(evidence, hits: list[tuple[DocumentInfo, Chunk]]) -> list
             return []
         document, chunk = hits[item.source_id - 1]
         quote = " ".join(item.quote.split())
-        if len(quote) < 12 or quote not in " ".join(chunk.text.split()):
+        text = " ".join(chunk.text.split())
+        if len(quote) < 12 or quote not in text:
             return []
+        # A table chunk is one row. Retain its key when the provider quotes only a cell.
+        # Prose can extend to an immediately following explicit identifier in the same chunk.
+        missing_ids = {value.casefold() for value in IDENTIFIER.findall(answer)} - {
+            value.casefold() for value in IDENTIFIER.findall(quote)}
+        cells = table_cells(chunk)[1]
+        if cells and cells[0][1].casefold() in missing_ids:
+            row = " ".join(chunk.text.split("Table columns: ", 1)[-1].splitlines()[1:])
+            row = " ".join(row.split())
+            if quote in row and len(row) <= 1800:
+                quote = row
+        elif missing_ids and text.count(quote) == 1:
+            tail = text.split(quote, 1)[1]
+            continuation = re.match(r"\s*\.?(?:\s+)(?:the\s+)?[\w -]{1,36}\s+(?:is|was|:)\s*([\w.-]+)(?:[.!?]|$)",
+                                    tail, re.I)
+            if continuation and continuation[1].rstrip(".").casefold() in missing_ids:
+                extended = quote + continuation[0]
+                if len(extended) <= 1800:
+                    quote = extended
         key = (document.id, chunk.page, quote)
         if key not in seen:
             seen.add(key)

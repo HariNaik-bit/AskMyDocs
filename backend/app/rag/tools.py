@@ -67,7 +67,8 @@ def action_plan(engine, request, documents, tool, progress=None, cancelled=None)
             "criteria": request.criteria,
             "context_truncated": partial,
         }
-        answer = engine.generate_verified(payload, batch, allow_retry=False, deadline=started + engine.settings.agent_timeout_seconds)
+        answer = engine.generate_verified(payload, batch, allow_retry=len(batches) == 1,
+                                          deadline=started + engine.settings.agent_timeout_seconds)
         calls += answer.model_calls
         count += len(batch)
         generation_ms += answer.generation_ms
@@ -76,6 +77,9 @@ def action_plan(engine, request, documents, tool, progress=None, cancelled=None)
             partial = True
             continue
         partial |= answer.support == "partial"
+        if tool == "summary" and request.summary_format != "short":
+            covered = {(item.document_id, item.page) for item in answer.citations}
+            partial |= any((document.id, chunk.page) not in covered for document, chunk in batch)
         label = f"### {batch[0][0].name}, page {batch[0][1].page}\n\n" if len(batches) > 1 else ""
         sections.append(label + answer.answer)
         citations.extend(answer.citations)
