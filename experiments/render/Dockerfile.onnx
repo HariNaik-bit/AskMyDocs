@@ -1,0 +1,13 @@
+FROM python:3.12-slim-bookworm
+WORKDIR /app
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PIP_NO_CACHE_DIR=1 HF_HUB_DISABLE_XET=1
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates libgomp1 tesseract-ocr tesseract-ocr-eng && rm -rf /var/lib/apt/lists/*
+COPY backend/requirements.txt .
+RUN python -c "from pathlib import Path; p=Path('requirements.txt'); p.write_text(''.join(x for x in p.open() if not x.startswith('sentence-transformers==')))" \
+    && pip install -r requirements.txt onnxruntime==1.23.2 tokenizers==0.22.1 huggingface-hub==0.36.0
+ARG MODEL_FILE
+ARG MODEL_REVISION=1110a243fdf4706b3f48f1d95db1a4f5529b4d41
+RUN python -c "from huggingface_hub import hf_hub_download as get; [get('sentence-transformers/all-MiniLM-L6-v2', p, revision='${MODEL_REVISION}', local_dir='/opt/minilm') for p in ['tokenizer.json', 'onnx/${MODEL_FILE}']]"
+ENV ONNX_GRAPH=/opt/minilm/onnx/${MODEL_FILE} HF_HUB_OFFLINE=1
+COPY backend/app app
+USER 10001:10001

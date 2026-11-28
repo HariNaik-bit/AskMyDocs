@@ -1,0 +1,56 @@
+name: Render memory experiment
+on:
+  push:
+    branches: [codex/render-memory]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [pytorch, onnx-fp32, onnx-int8]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build isolated benchmark image
+        run: |
+          case "${{ matrix.engine }}" in
+            pytorch) docker build -t memory-probe backend ;;
+            onnx-fp32) docker build -t memory-probe -f experiments/render/Dockerfile.onnx --build-arg MODEL_FILE=model.onnx . ;;
+            onnx-int8) docker build -t memory-probe -f experiments/render/Dockerfile.onnx --build-arg MODEL_FILE=model_quint8_avx2.onnx . ;;
+          esac
+      - name: Measure 512 MiB capped workload and retrieval
+        shell: bash
+        run: |
+          set -uo pipefail
+          run_probe() {
+            local label=$1; shift
+            local memory=$1; shift
+            local cpu=$1; shift
+            docker run --name "$label" --network none --memory "$memory" --memory-swap "$memory" --cpus "$cpu" \
+              -e OMP_NUM_THREADS=1 -e MKL_NUM_THREADS=1 -e OPENBLAS_NUM_THREADS=1 -e TOKENIZERS_PARALLELISM=false \
+              -v "$PWD/backend/evaluation:/app/evaluation:ro" \
+              -v "$PWD/experiments/render/probe.py:/app/probe.py:ro" --entrypoint python memory-probe /app/probe.py "$@" \
+              > "$label.jsonl" 2> "$label.stderr"
+            local result=$?
+            docker inspect --format "$label exit={{.State.ExitCode}} oom={{.State.OOMKilled}}" "$label"
+            cat "$label.stderr"
+            python -c 'import json,sys; [print(line.rstrip()) for line in open(sys.argv[1]) if json.loads(line).get("stage") != "quality"]' "$label.jsonl"
+            echo "$label command_exit=$result"
+            docker rm "$label"
+          }
+          run_probe render-512 512m 0.1 --workers 1
+          run_probe linux-reference 2g 2 --workers 2 --quality
+          docker image inspect --format 'Image bytes={{.Size}}' memory-probe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: memory-${{ matrix.engine }}
+          path: |
+            *.jsonl
+            *.stderr
+          retention-days: 1
