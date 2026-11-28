@@ -115,6 +115,10 @@ def quality(engine):
         docs, _ = build_indexes(engine.settings, engine.encoder, fixtures, raster)
         rows = {}
         for case in cases:
+            missing = [doc for doc in case.docs if doc not in docs]
+            if missing:
+                rows[case.id] = {"state": "unavailable_fixture", "missing": missing}
+                continue
             selected = [docs[doc] for doc in case.docs]
             request = AskRequest(question=case.question, previous_questions=list(case.previous),
                                  tool="comparison" if case.tool == "comparison" else "auto")

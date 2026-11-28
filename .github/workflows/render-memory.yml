@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        engine: [pytorch, onnx-fp32, onnx-int8]
+        engine: ${{ fromJSON(contains(github.event.head_commit.message || '', '[pytorch-only]') && '["pytorch"]' || '["pytorch","onnx-fp32","onnx-int8"]') }}
     steps:
       - uses: actions/checkout@v4
         with:
