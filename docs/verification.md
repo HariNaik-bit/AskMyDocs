@@ -1,5 +1,26 @@
 # AskMyDocs verification
 
+## Phase 4 recovery and smoke checks
+
+The first Phase 4 run stopped after implementation, the initial acceptance run, and smoke testing. Its logs showed 54 backend tests passing with 90% statement coverage. The resumed run verified the checked-in schema shape on PostgreSQL at revision `0003`, restored the local services on ports 8001 and 5174, and completed regression tests for replay, regeneration, and OCR upload.
+
+The final backend suite passed 56 tests with 90% statement coverage. The frontend passed 12 tests and the production build. Automated Gemini tests used deterministic substitutes, and the live measurements below used the existing configured Gemini model. The authenticated tests used an isolated PostgreSQL schema and verified cross-user denials for tools and exports.
+
+### Live checks
+
+The standalone Windows CLI installer was unavailable from its download host. PyMuPDF's embedded Tesseract recognized an image-based page using official English language data. It left the native-text page alone. Recognition took 899 ms in the resumed synthetic smoke test and is marked unscored.
+
+| Synthetic Gemini operation | Routing | Retrieval | Generation | Verification | Total | Calls |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Summary | 1.549 ms | 0.54 ms | 4,386.49 ms | 5.70 ms | 4,394.53 ms | 1 |
+| Comparison | 0.025 ms | 0.08 ms | 4,639.04 ms | 1.26 ms | 4,640.70 ms | 1 |
+
+Both live responses cited two separate synthetic documents. The support heuristic marked both partial. The figures are individual observations and exclude database and HTTP transport. The PDF export was rendered and visually checked with a synthetic conversation. No private PDF text was sent to Gemini.
+
+### Private catalog regression
+
+Both catalog questions returned all 17 exact names and codes, with four citations on page 1 and thirteen on page 2. Local answer times were 2.68 and 1.05 ms. P4 and role-related checks found their expected evidence, and the summary plan covered all five pages in three batches. P18 and the unrelated capital-of-Japan question returned the exact fallback. These checks verified retrieval or a deterministic answer, not the model's wording on private documents.
+
 ## RAG completeness follow-up
 
 The reported five-page PDF had 38 legacy chunks. All 17 identifiers existed in the stored text, but the five hits for each broad query carried only one complete catalog definition. For “What are the recommended projects?”, the best hit was P1 (cosine 0.599). Other hits included cross-references on pages 3 and 5 and front matter. No page 2 chunk reached the five-hit payload. Standard line detection produced 15 apparent columns from decorative cell borders. Strict line detection found the correct five columns, with four data rows on page 1 and thirteen on page 2. The new extractor produced 106 chunks across the whole PDF, including one chunk per catalog row.

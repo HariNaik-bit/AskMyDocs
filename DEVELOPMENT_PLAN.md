@@ -3,6 +3,6 @@
 1. Establish the FastAPI health endpoint, React and Tailwind workspace, local environment examples, and smoke tests.
 2. Implement the PDF-to-answer flow, page-aware chunks, Sentence Transformers, FAISS, Gemini, citation verification, and the interactive chat workspace. Verify locally and request approval.
 3. Complete and verify PostgreSQL migrations, per-user document and conversation storage, JWT authentication, profile management, persistent indexes, semantic search, and the private dashboard. Preserve the Phase 2 process during the local transition.
-4. Add OCR, summarization, comparison, focused tool routing, keyword and question generation, conversation export, and stronger grounding checks.
+4. Add OCR, summarization, comparison, controlled tool routing, keyword and question generation, conversation export, progress streaming, and stronger grounding checks. Record local regressions separately from live provider smoke tests.
 5. Build a 50-question benchmark, run real-model evaluation, report latency and coverage, and harden the application.
 6. Add Docker, GitHub Actions, deployment configuration, and the final documentation and portfolio material. GitHub pushes and external deployment require approval.

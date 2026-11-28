@@ -1,5 +1,19 @@
 # AskMyDocs API
 
+## Phase 4 additions
+
+| Endpoint | Operation |
+| --- | --- |
+| `POST /api/documents/{id}/summarize` | Summarize by format, page range, or section |
+| `POST /api/documents/compare` | Compare selected PDFs with optional criteria |
+| `POST /api/documents/questions`, `POST /api/documents/keywords` | Generate cited prompts or keywords |
+| `POST /api/documents/{id}/reindex` | Re-extract an owned PDF with OCR when configured |
+| `POST /api/chat/stream` | Authenticated SSE with progress, final, and error events |
+| `GET /api/conversations/{id}/export?format=md` | Owned Markdown, text (`txt`), or PDF export |
+| `GET /api/analytics` | Owner-scoped measured aggregates |
+
+Uploads emit an `ocr` stage when recognizing scans. Document status includes OCR page results when available. Reuse the optional `request_id` when retrying the same interrupted chat payload. Reusing it for a different payload returns HTTP 409.
+
 The Vite development server proxies `/api` and `/health` to FastAPI. Swagger and the OpenAPI document are available at the backend's `/docs` and `/openapi.json`.
 
 Use `Authorization: Bearer <access-token>` for private endpoints. The browser sends the HttpOnly cookie with refresh and logout. Registration, login, refresh, logout and password changes require `X-AskMyDocs-Session: 1` and reject unexpected request origins.

@@ -58,6 +58,7 @@ class Document(Base):
     chunk_size: Mapped[int]
     chunk_overlap: Mapped[int]
     extraction_version: Mapped[int] = mapped_column(server_default="0", default=0)
+    ocr_pages: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")
     index_hash: Mapped[str] = mapped_column(String(64))
     uploaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
@@ -114,3 +115,16 @@ class CitationRecord(Base):
     document_name: Mapped[str] = mapped_column(String(255))
     page: Mapped[int] = mapped_column(Integer)
     excerpt: Mapped[str] = mapped_column(Text)
+
+
+class Operation(Base):
+    __tablename__ = "operations"
+    __table_args__ = (UniqueConstraint("owner_id", "request_id", name="uq_operation_request"),)
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    owner_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    message_id: Mapped[UUID | None] = mapped_column(ForeignKey("messages.id", ondelete="CASCADE"), index=True)
+    request_id: Mapped[UUID | None]
+    tool: Mapped[str] = mapped_column(String(24))
+    metrics: Mapped[dict] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

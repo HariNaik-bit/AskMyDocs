@@ -28,6 +28,7 @@ class SavedMessage(BaseModel):
     response_ms: float | None
     document_ids: list[UUID]
     citations: list[Citation] = Field(default_factory=list)
+    assessment: dict = Field(default_factory=dict)
 
 
 class Dashboard(BaseModel):

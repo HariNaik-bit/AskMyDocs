@@ -144,6 +144,6 @@ def test_multicolumn_technical_notes_overview_and_follow_up():
     rag = RagEngine(Settings(_env_file=None), spy, encoder)
     overview = rag.answer_for_documents(AskRequest(question="Summarize this PDF"), [document])
     assert overview.citations[0].document_id != separate.info.id
-    assert spy.payload["response_mode"] == "overview"
+    assert spy.payload["response_mode"] == "summary"
     rag.answer_for_documents(AskRequest(question="And what does it say?", previous_questions=["Observatory configuration?"]), [document])
     assert spy.payload["response_mode"] == "follow_up"

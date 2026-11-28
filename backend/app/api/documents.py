@@ -6,8 +6,10 @@ from starlette.concurrency import run_in_threadpool
 
 from app.api.auth import CurrentUser, Db
 from app.api.uploads import read_pdf_upload
-from app.models import Document
-from app.schemas.workspace import Citation, DocumentInfo, SearchRequest
+from app.models import Document, Operation
+from app.schemas.workspace import Answer, AskRequest, Citation, DocumentInfo, SearchRequest
+from app.api.conversations import operation_metrics
+from app.rag.gemini import ProviderUnavailable
 from app.services.library import document_info
 from app.services.pdf import InvalidPDF, render_page
 from app.services.workspace import DocumentLimit, DuplicateDocument, IndexUnavailable
@@ -62,6 +64,45 @@ def search(body: SearchRequest, request: Request, user: CurrentUser, db: Db):
         raise HTTPException(503, "Document search is temporarily unavailable.") from None
 
 
+def run_tool(body, request, user, db, tool, ids=None):
+    library = request.app.state.library
+    owner = user.id
+    try:
+        documents = library.load_indexes(db, owner, ids if ids is not None else body.document_ids)
+        db.commit()
+        result = library.rag.answer_for_documents(body.model_copy(update={"tool": tool, "previous_questions": []}),
+                                                  documents)
+    except KeyError:
+        raise HTTPException(404, "A selected document was not found.") from None
+    except (ProviderUnavailable, IndexUnavailable) as error:
+        raise HTTPException(503, str(error)) from None
+    except OSError:
+        raise HTTPException(503, "Document storage is temporarily unavailable.") from None
+    db.add(Operation(owner_id=owner, tool=tool, metrics=operation_metrics(result)))
+    db.commit()
+    return result
+
+
+@router.post("/compare", response_model=Answer)
+def compare(body: AskRequest, request: Request, user: CurrentUser, db: Db):
+    return run_tool(body, request, user, db, "comparison")
+
+
+@router.post("/questions", response_model=Answer)
+def questions(body: AskRequest, request: Request, user: CurrentUser, db: Db):
+    return run_tool(body, request, user, db, "questions")
+
+
+@router.post("/keywords", response_model=Answer)
+def keywords(body: AskRequest, request: Request, user: CurrentUser, db: Db):
+    return run_tool(body, request, user, db, "keywords")
+
+
+@router.post("/{document_id}/summarize", response_model=Answer)
+def summarize(document_id: UUID, body: AskRequest, request: Request, user: CurrentUser, db: Db):
+    return run_tool(body, request, user, db, "summary", ids=[document_id])
+
+
 def owned_document(request, db, user, document_id):
     try:
         return request.app.state.library.get(db, user.id, document_id)
@@ -76,7 +117,24 @@ def document(document_id: UUID, request: Request, user: CurrentUser, db: Db):
 
 @router.get("/{document_id}/status")
 def status(document_id: UUID, request: Request, user: CurrentUser, db: Db):
-    return {"stage": owned_document(request, db, user, document_id).status}
+    doc = owned_document(request, db, user, document_id)
+    return {"stage": doc.status, **({"ocr_pages": doc.ocr_pages} if doc.ocr_pages else {})}
+
+
+@router.post("/{document_id}/reindex", response_model=DocumentInfo)
+def reindex(document_id: UUID, request: Request, user: CurrentUser, db: Db):
+    library = request.app.state.library
+    try:
+        doc = library.get(db, user.id, document_id, lock=True)
+        result = library._upgrade_extraction(db, doc)
+        if result is None:
+            raise HTTPException(422, "No usable text could be recovered. The existing index was retained.")
+        db.commit()
+        return result.info
+    except KeyError:
+        raise HTTPException(404, "Document not found.") from None
+    except (IndexUnavailable, OSError):
+        raise HTTPException(503, "Re-indexing is temporarily unavailable.") from None
 
 
 @router.get("/{document_id}/pages/{page}", response_class=Response,

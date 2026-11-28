@@ -1,5 +1,7 @@
 # PostgreSQL and persistent storage
 
+Revision `0003` adds per-page OCR metadata and the owner-scoped `operations` table. Operations linked to a message are removed with that message. Downgrading to `0002` removes new OCR and operation metadata. Back up that metadata before downgrading.
+
 ## Relational schema
 
 ```mermaid

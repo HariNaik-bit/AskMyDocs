@@ -1,5 +1,7 @@
 # Authentication and isolation
 
+OCR text and document passages are supplied as untrusted evidence. Tool routing uses the current question and explicit controls. The API checks ownership before selecting indexes or exporting conversations. Tool output cannot authorize actions. See the [evidence and prompt injection limits](advanced-rag.md).
+
 ```mermaid
 sequenceDiagram
     participant Browser

@@ -1,9 +1,13 @@
 import re
+from threading import BoundedSemaphore
 from time import perf_counter
 
 from app.core.config import Settings
 from app.rag.index import Chunk, SentenceEncoder
 from app.rag.retrieval import NUMBERED_LINE, retrieve, table_cells
+from app.rag.tools import action_plan, select_tool
+from app.rag.verification import assess
+from app.rag.gemini import GeminiGenerator
 from app.schemas.workspace import Answer, AskRequest, Citation, DocumentInfo
 
 INSUFFICIENT = "I couldn't find sufficient information in the uploaded documents to answer this question."
@@ -26,6 +30,7 @@ class RagEngine:
         self.settings = settings
         self.generator = generator
         self.encoder = encoder if encoder is not None else SentenceEncoder(settings.embedding_model)
+        self._slots = BoundedSemaphore(2)
 
     def _embed(self, texts):
         try:
@@ -33,13 +38,31 @@ class RagEngine:
         except (OSError, RuntimeError, ValueError, ImportError) as error:
             raise IndexUnavailable("The embedding model is unavailable. Check the local model cache or connection.") from error
 
-    def answer_for_documents(self, request: AskRequest, documents) -> Answer:
+    def answer_for_documents(self, request: AskRequest, documents, *, progress=None, cancelled=None) -> Answer:
+        start = perf_counter()
+        tool = select_tool(request)
+        routing_ms = round((perf_counter() - start) * 1000, 3)
+        if progress:
+            progress(f"Selected tool: {tool}")
+        if not self._slots.acquire(blocking=False):
+            raise IndexUnavailable("The AI workspace is busy. Try again shortly.")
+        try:
+            result = (self._answer_search(request, documents, progress=progress, cancelled=cancelled)
+                      if tool == "search" else action_plan(self, request, documents, tool, progress, cancelled))
+        finally:
+            self._slots.release()
+        result.total_ms = round((perf_counter() - start) * 1000, 2)
+        result.routing_ms = routing_ms
+        return result
+
+    def _answer_search(self, request: AskRequest, documents, *, progress=None, cancelled=None) -> Answer:
         start = perf_counter()
         found = retrieve(self.settings, self._embed, request.question, request.previous_questions, documents)
         hits = found.hits
         retrieval_ms = round((perf_counter() - start) * 1000, 2)
         if not hits:
-            return Answer(answer=INSUFFICIENT, citations=[], retrieval_ms=retrieval_ms, generation_ms=0)
+            return Answer(answer=INSUFFICIENT, citations=[], retrieval_ms=retrieval_ms, generation_ms=0,
+                          support="insufficient")
 
         if found.catalog:
             items = []
@@ -65,26 +88,71 @@ class RagEngine:
             partial = found.truncated or bool(expected and int(expected[1]) != len(items))
             lead = "Partial list from the available evidence.\n\n" if partial else ""
             return Answer(answer=lead + "\n".join(items), citations=citations,
-                          retrieval_ms=retrieval_ms, generation_ms=0)
+                          retrieval_ms=retrieval_ms, generation_ms=0, retrieved_chunks=len(hits),
+                          tool="catalog", support="partial" if partial else "supported")
 
-        start = perf_counter()
-        generated = self.generator.generate({
+        if progress:
+            progress("Generating and verifying answer")
+        if cancelled and cancelled():
+            return Answer(answer=INSUFFICIENT, citations=[], retrieval_ms=retrieval_ms, generation_ms=0)
+        result = self.generate_verified({
             "question": request.question,
             "previous_questions": request.previous_questions,
             "response_mode": found.mode,
             "context_truncated": found.truncated,
-            "excerpts": [{"source_id": i, "text": chunk.text} for i, (_, chunk) in enumerate(hits, start=1)],
-        })
-        generation_ms = round((perf_counter() - start) * 1000, 2)
-        citations = []
-        if generated and not generated.insufficient and generated.answer.strip():
+        }, hits, deadline=start + self.settings.agent_timeout_seconds, cancelled=cancelled)
+        if result.citations and found.truncated and found.mode == "complete_list":
+            result.answer = "Based on the portion of the document available for this answer:\n\n" + result.answer
+            result.support = "partial"
+        result.retrieval_ms = retrieval_ms
+        return result
+
+    def generate_verified(self, payload, hits, *, allow_retry=True, deadline, cancelled=None):
+        generation = verification = 0.0
+        calls = 0
+        answer, citations, support = INSUFFICIENT, [], "insufficient"
+        labels = {}
+        excerpts = []
+        for i, (doc, chunk) in enumerate(hits, 1):
+            labels.setdefault(doc.id, chr(65 + len(labels)))
+            excerpt = {"source_id": i, "text": chunk.text}
+            if payload.get("response_mode") == "comparison":
+                excerpt["document"] = labels[doc.id]
+            excerpts.append(excerpt)
+        context = {**payload, "excerpts": excerpts}
+        for _ in range(min(self.settings.agent_max_calls, 2 if allow_retry else 1)):
+            remaining = deadline - perf_counter()
+            if remaining <= 0 or (cancelled and cancelled()):
+                break
+            start = perf_counter()
+            if isinstance(self.generator, GeminiGenerator):
+                generated = self.generator.generate(context, timeout_ms=max(1, int(remaining * 1000)))
+            else:
+                generated = self.generator.generate(context)
+            calls += 1
+            generation += (perf_counter() - start) * 1000
+            if generated is None:
+                support = "unavailable"
+                break
+            if generated.insufficient or not generated.answer.strip():
+                break
+            start = perf_counter()
             citations = verified_citations(generated.evidence, hits)
-        answer = generated.answer.strip() if generated and citations else INSUFFICIENT
-        if citations and found.truncated and found.mode in {"complete_list", "overview"}:
-            answer = "Based on the portion of the document available for this answer:\n\n" + answer
+            support = assess(generated.answer, citations, payload["question"],
+                             labels if payload.get("response_mode") == "comparison" else None)
+            verification += (perf_counter() - start) * 1000
+            if citations and support != "insufficient":
+                answer = generated.answer.strip()
+                if support == "partial" and allow_retry:
+                    answer = "Some claims have limited supporting evidence.\n\n" + answer
+                break
+            if not citations:
+                break
+            citations = []
+            context["correction"] = "Use only numbers and identifiers present in the cited quotes."
         return Answer(
-            answer=answer,
-            citations=citations, retrieval_ms=retrieval_ms, generation_ms=generation_ms,
+            answer=answer, citations=citations, retrieval_ms=0, generation_ms=round(generation, 2),
+            verification_ms=round(verification, 2), support=support, model_calls=calls, retrieved_chunks=len(hits),
         )
 
     def search(self, question, documents):

@@ -1,5 +1,7 @@
 # AskMyDocs architecture
 
+Phase 4 adds [local OCR](ocr.md) and a [bounded tool router and evidence checks](advanced-rag.md). Private exports are generated locally. Chat streams progress before a checked final result.
+
 - **Document intake.** FastAPI bounds request size, validates PDF bytes with PyMuPDF, and extracts text page by page. PostgreSQL enforces the per-user SHA-256 duplicate rule.
 - **Page-aware indexing.** LangChain splits each page. Sentence Transformers encodes the chunks locally. Each user's library has one FAISS shard per PDF, with the vector order matching the chunk positions in PostgreSQL.
 - **Ownership.** The verified JWT supplies identity. The database lookup checks its session, and resource queries include the authenticated owner. The browser obtains private previews through authenticated fetches and releases temporary object URLs.

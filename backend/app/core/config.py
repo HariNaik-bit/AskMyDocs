@@ -24,6 +24,16 @@ class Settings(BaseSettings):
     rag_context_chars: int = Field(default=20000, ge=1000, le=64000)
     rag_context_chunks: int = Field(default=48, ge=5, le=100)
     rag_output_tokens: int = Field(default=4500, ge=512, le=12000)
+    ocr_enabled: bool = True
+    tesseract_cmd: str = ""
+    ocr_tessdata_path: str = ""
+    ocr_languages: str = Field(default="eng", pattern=r"^[a-zA-Z0-9_]+(?:\+[a-zA-Z0-9_]+)*$", max_length=80)
+    ocr_dpi: int = Field(default=225, ge=100, le=350)
+    ocr_timeout_seconds: int = Field(default=12, ge=1, le=45)
+    ocr_max_pages: int = Field(default=12, ge=1, le=50)
+    ocr_max_pixels: int = Field(default=6_000_000, ge=100_000, le=12_000_000)
+    agent_max_calls: int = Field(default=6, ge=1, le=12)
+    agent_timeout_seconds: int = Field(default=55, ge=5, le=120)
     max_pdf_mb: int = Field(default=10, ge=1, le=25, validation_alias=AliasChoices("MAX_PDF_MB", "MAX_UPLOAD_SIZE", "max_pdf_mb"))
     max_pdf_pages: int = Field(default=200, ge=1, le=300)
     max_documents: int = Field(default=20, ge=1, le=30)

@@ -29,7 +29,7 @@ flowchart LR
 
 The parser records the original one-based page number before chunking. It preserves detected table rows, headers, headings, and list items. Retrieval blends MiniLM cosine similarity with lexical ranking and exact identifiers. Broad questions can include section neighbors and continuation pages. For an identifiable catalog or numbered list, AskMyDocs can render the retrieved entries directly from the document with one citation per item. Other answers use Gemini and server-verified evidence quotes.
 
-Apply migration `0002` before starting the updated backend. Older PDFs re-index from the original file on their next search or question. The first request may take longer. Saved PDFs, accounts, conversations, and historical citations stay in place.
+Apply migration `0003` before starting Phase 4. Existing PDFs and conversations stay in place. Scan OCR runs during uploads. Owners can reprocess older mixed PDFs with the re-index endpoint.
 
 ## Run on Windows
 
@@ -95,4 +95,4 @@ npm.cmd --prefix frontend run dev -- --port 5174
 - [Verification results and commands](docs/verification.md)
 - [Development plan](DEVELOPMENT_PLAN.md) and [progress](PROGRESS.md)
 
-OCR, summarization, comparison, tool routing, evaluation, and deployment are later phases.
+Phase 4 adds [local OCR](docs/ocr.md), [advanced tools and evidence checks](docs/advanced-rag.md), progress streaming, and private exports. Comprehensive evaluation and deployment remain later phases.

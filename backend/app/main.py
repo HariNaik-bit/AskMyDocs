@@ -28,7 +28,7 @@ def create_app(settings: Settings | None = None, *, encoder=None, generator=None
             if factory is not None:
                 factory.kw["bind"].dispose()
 
-    app = FastAPI(title="AskMyDocs", version="0.3.0", lifespan=lifespan)
+    app = FastAPI(title="AskMyDocs", version="0.4.0", lifespan=lifespan)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.trusted_hosts)
     app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_credentials=True,
                        allow_methods=["GET", "POST", "PATCH", "DELETE"],

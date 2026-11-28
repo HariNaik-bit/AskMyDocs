@@ -5,6 +5,7 @@ from statistics import median
 import pymupdf
 
 from app.services.pdf import PDF_LOCK, InvalidPDF
+from app.services.ocr import needs_ocr, recognize
 
 EXTRACTION_VERSION = 1
 LIST_START = re.compile(r"^\s*(?:[•●▪‣–]|\d{1,4}[.)])\s+")
@@ -108,7 +109,7 @@ def prose_output(page, tables):
     return items
 
 
-def extract_structured_pages(content, max_pages):
+def extract_structured_pages(content, max_pages, *, ocr_settings=None, ocr_report=None, on_ocr=None):
     if not content.startswith(b"%PDF-"):
         raise InvalidPDF("The file must be a PDF.")
     try:
@@ -118,12 +119,29 @@ def extract_structured_pages(content, max_pages):
             if not 1 <= len(pdf) <= max_pages:
                 raise InvalidPDF(f"PDFs must contain between 1 and {max_pages} pages.")
             pages, previous, characters = [], None, 0
-            for page in pdf:
+            attempts = 0
+            for number, page in enumerate(pdf, start=1):
                 tables, previous = table_output(page, previous)
                 ordered = reading_order(prose_output(page, tables) + tables, page.rect.width)
                 blocks = [block for _, entries in ordered for block in entries]
                 if not blocks:
                     blocks = [Block(page.get_text(sort=True).strip())]
+                native = " ".join(block.text for block in blocks)
+                if ocr_settings and needs_ocr(page, native):
+                    status, elapsed = "disabled", 0
+                    if ocr_settings.ocr_enabled:
+                        status = "page_limit"
+                        if attempts < ocr_settings.ocr_max_pages:
+                            attempts += 1
+                            if on_ocr:
+                                on_ocr()
+                            recognized = recognize(page, ocr_settings)
+                            status, elapsed = recognized.status, recognized.elapsed_ms
+                            if recognized.text:
+                                blocks = [Block(line, "list" if LIST_START.match(line) else "paragraph")
+                                          for line in recognized.text.splitlines() if line.strip()]
+                    if ocr_report is not None:
+                        ocr_report.append({"page": number, "status": status, "elapsed_ms": elapsed})
                 characters += sum(len(block.text) for block in blocks)
                 if characters > 1_000_000:
                     raise InvalidPDF("The PDF exceeds the one-million-character text limit.")

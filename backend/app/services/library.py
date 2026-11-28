@@ -22,7 +22,7 @@ logger = getLogger(__name__)
 
 def document_info(doc):
     return DocumentInfo(id=doc.id, name=doc.original_name, size=doc.size, page_count=doc.page_count,
-                        chunk_count=doc.chunk_count, uploaded_at=doc.uploaded_at, status=doc.status)
+                        chunk_count=doc.chunk_count, uploaded_at=doc.uploaded_at, status=doc.status, ocr_pages=doc.ocr_pages)
 
 
 @dataclass(frozen=True)
@@ -78,10 +78,14 @@ class Library:
             self._check_constraints(db, owner, digest)
             db.rollback()
             self._stage(key, "extracting")
-            pages = extract_structured_pages(content, self.settings.max_pdf_pages)
+            ocr_pages = []
+            pages = extract_structured_pages(content, self.settings.max_pdf_pages, ocr_settings=self.settings,
+                                             ocr_report=ocr_pages, on_ocr=lambda: self._stage(key, "ocr"))
             chunks = split_structured_pages(pages, self.settings.chunk_size, self.settings.chunk_overlap)
             if not chunks:
-                raise InvalidPDF("This PDF has no extractable text. Scanned PDFs require OCR.")
+                codes = ", ".join(sorted({page["status"] for page in ocr_pages}))
+                message = "This PDF has no extractable text. Scanned PDFs require OCR."
+                raise InvalidPDF(f"{message} OCR status: {codes}." if codes else message)
             self._stage(key, "embedding")
             vectors = np.asarray(self.rag._embed([chunk.text for chunk in chunks]), dtype="<f4")
             self._stage(key, "indexing")
@@ -93,7 +97,7 @@ class Library:
                            size=len(content), page_count=len(pages), content_hash=digest, chunk_count=len(chunks),
                            embedding_model=self.settings.embedding_model, chunk_size=self.settings.chunk_size,
                            chunk_overlap=self.settings.chunk_overlap, index_hash=sha256(index).hexdigest(),
-                           extraction_version=EXTRACTION_VERSION)
+                           extraction_version=EXTRACTION_VERSION, ocr_pages=ocr_pages)
             db.add(doc)
             db.flush()
             db.add_all(DocumentChunk(document_id=document_id, page=chunk.page, text=chunk.text,
@@ -174,7 +178,9 @@ class Library:
         # a mismatched file digest is rebuilt from that committed snapshot on the next read.
         try:
             pdf = self.pdfs.read(doc.owner_id, doc.storage_id)
-            pages = extract_structured_pages(pdf, max(doc.page_count, self.settings.max_pdf_pages))
+            ocr_pages = []
+            pages = extract_structured_pages(pdf, max(doc.page_count, self.settings.max_pdf_pages),
+                                             ocr_settings=self.settings, ocr_report=ocr_pages)
         except (FileNotFoundError, InvalidPDF):
             return None
         chunks = split_structured_pages(pages, self.settings.chunk_size, self.settings.chunk_overlap)
@@ -192,6 +198,7 @@ class Library:
         doc.chunk_overlap = self.settings.chunk_overlap
         doc.embedding_model = self.settings.embedding_model
         doc.extraction_version = EXTRACTION_VERSION
+        doc.ocr_pages = ocr_pages
         doc.index_hash = sha256(payload).hexdigest()
         db.flush()
         self.indexes.write(doc.owner_id, doc.storage_id, payload)
