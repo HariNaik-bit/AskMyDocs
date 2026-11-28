@@ -6,11 +6,13 @@ import { Link } from './Account'
 export default function Dashboard({ navigate }) {
   const [dashboard, setDashboard] = useState(null)
   const [error, setError] = useState('')
+  const [analytics, setAnalytics] = useState(null)
   useEffect(() => {
     const controller = new AbortController()
     request('/api/dashboard', { signal: controller.signal })
       .then(setDashboard)
       .catch(failure => { if (!controller.signal.aborted) setError(failure.message) })
+    request('/api/analytics', { signal: controller.signal }).then(setAnalytics).catch(() => {})
     return () => controller.abort()
   }, [])
   return <main className="dashboard-page">
@@ -20,6 +22,16 @@ export default function Dashboard({ navigate }) {
         <Link to="/documents" navigate={navigate} className="button secondary"><Upload size={17} /> Upload PDFs</Link>
         <Link to="/chat" navigate={navigate} className="button primary"><MessageSquarePlus size={17} /> Start new chat</Link>
       </div>
+      {analytics && <section className="panel stat">
+        <h2>AI activity</h2>
+        <p>Average response: {analytics.average_response_ms == null ? 'Not measured' : `${Math.round(analytics.average_response_ms)} ms`}</p>
+        <p>Average retrieval: {analytics.average_retrieval_ms == null ? 'Not measured' : `${Math.round(analytics.average_retrieval_ms)} ms`}</p>
+        <p>Average generation: {analytics.average_generation_ms == null ? 'Not measured' : `${Math.round(analytics.average_generation_ms)} ms`}</p>
+        <p>Verified citations: {analytics.verified_citations}</p>
+        <p>Processing errors: {analytics.processing_errors}</p>
+        <p>Tool usage: {Object.entries(analytics.tool_usage).map(([tool, count]) => `${tool} (${count})`).join(', ') || 'No recorded use'}</p>
+        <p>Answer accuracy: Not evaluated</p>
+      </section>}
     </div>
     {error && <p className="inline-error" role="alert">{error}</p>}
     {!dashboard && !error && <div className="loading" role="status">Loading dashboard…<div /><div /></div>}

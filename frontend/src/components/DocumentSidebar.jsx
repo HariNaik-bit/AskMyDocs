@@ -6,6 +6,7 @@ const stageLabels = {
   processing: 'Waiting for server',
   queued: 'Queued for processing',
   extracting: 'Extracting PDF text',
+  ocr: 'Reading scanned pages (OCR)',
   embedding: 'Generating embeddings',
   indexing: 'Building search index',
 }
@@ -58,7 +59,9 @@ export default function DocumentSidebar({ documents, selected, toggle, selectAll
             <button type="button" className="document-title" onClick={() => preview(doc)} title={doc.name}>
               <FileText size={16} />
               <span><strong>{doc.name}</strong><small>{doc.page_count} {doc.page_count === 1 ? 'page' : 'pages'} · {Math.max(1, Math.round(doc.size / 1024))} KB</small>
-                {showMetadata && doc.uploaded_at && <small className="upload-meta">{new Date(doc.uploaded_at).toLocaleString()} · {doc.status}</small>}</span>
+                {showMetadata && doc.uploaded_at && <small className="upload-meta">{new Date(doc.uploaded_at).toLocaleString()} · {doc.status}</small>}
+                {!!doc.ocr_pages?.length && <small className="upload-meta">Scanned pages · {doc.ocr_pages
+                  .map(item => `p. ${item.page} ${item.status.replaceAll('_', ' ')}`).join(', ')}</small>}</span>
             </button>
             <button className="icon-button delete" type="button" title="Remove PDF" aria-label={`Remove ${doc.name}`} onClick={() => remove(doc)}><Trash2 size={15} /></button>
           </li>

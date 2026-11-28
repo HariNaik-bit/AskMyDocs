@@ -28,6 +28,12 @@ export default function EvidencePanel({ citations, preview, selectPreview, docum
   }, [imageUrl, protectedPreview])
 
   const src = protectedPreview ? (loaded?.path === imageUrl ? loaded.url : null) : imageUrl
+  const groups = new Map()
+  for (const citation of citations) {
+    const key = JSON.stringify([citation.document_id, citation.document_name, citation.page])
+    if (!groups.has(key)) groups.set(key, [])
+    groups.get(key).push(citation)
+  }
 
   return (
     <aside className="panel evidence" aria-label="Sources and PDF preview">
@@ -52,14 +58,15 @@ export default function EvidencePanel({ citations, preview, selectPreview, docum
         <div className="evidence-empty"><div className="empty-icon"><Quote size={21} /></div><h3>Sources appear here</h3><p>Open a PDF for a preview, or ask a question to see the excerpts behind the answer.</p></div>
       )}
       <ul className="sources">
-        {citations.map((source, index) => {
+        {[...groups.entries()].map(([key, excerpts]) => {
+          const source = excerpts[0]
           const available = documents.some(doc => doc.id === source.document_id)
           return (
-            <li className="source" key={`${source.document_id}-${source.page}-${index}`}>
+            <li className="source" key={key}>
               <button type="button" onClick={() => selectPreview(source)} disabled={!available}>
                 <span>{source.document_name}</span><span className="page-chip">p. {source.page}</span>
               </button>
-              <blockquote>{source.excerpt}</blockquote>
+              {excerpts.map((item, index) => <blockquote key={index}>{item.excerpt}</blockquote>)}
               {!available && <small>PDF removed from library</small>}
             </li>
           )

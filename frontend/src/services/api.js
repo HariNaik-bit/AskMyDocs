@@ -88,6 +88,38 @@ export async function requestBlob(path, signal) {
   return response.blob()
 }
 
+export async function requestChatStream(body, signal, onProgress) {
+  const response = await authenticatedFetch('/api/chat/stream', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+    body: JSON.stringify(body), signal,
+  })
+  if (!response.ok) throw new Error(await errorMessage(response))
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  try {
+    while (true) {
+      const { value, done } = await reader.read()
+      if (done) break
+      buffer += decoder.decode(value, { stream: true })
+      let end
+      while ((end = buffer.indexOf('\n\n')) >= 0) {
+        const [type, data] = buffer.slice(0, end).split('\n')
+        buffer = buffer.slice(end + 2)
+        if (!data?.startsWith('data: ')) continue
+        const payload = JSON.parse(data.slice(6))
+        if (type === 'event: final') return payload
+        if (type === 'event: error') throw new Error(payload.message)
+        if (type === 'event: progress') onProgress(payload.stage)
+      }
+    }
+    throw new Error('The connection ended before the verified answer arrived. Send again to retry.')
+  } finally {
+    await reader.cancel().catch(() => {})
+    reader.releaseLock()
+  }
+}
+
 export function uploadPdf(file, onStatus, allowRetry = true) {
   return new Promise((resolve, reject) => {
     const uploadId = crypto.randomUUID()

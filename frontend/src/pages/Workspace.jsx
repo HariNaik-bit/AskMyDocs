@@ -5,7 +5,7 @@ import DocumentSidebar from '../components/DocumentSidebar'
 import EvidencePanel from '../components/EvidencePanel'
 import ConversationList from '../components/ConversationList'
 import ContentSearch from '../components/ContentSearch'
-import { request, uploadPdf } from '../services/api'
+import { request, requestBlob, requestChatStream, uploadPdf } from '../services/api'
 import '../workspace.css'
 
 export default function Workspace({ persistent = false, view = 'chat', path = '/chat', navigate }) {
@@ -13,6 +13,10 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
   const [selected, setSelected] = useState([])
   const [uploadState, setUploadState] = useState(null)
   const [turns, setTurns] = useState([])
+  const [toolOptions, setToolOptions] = useState({})
+  const [progress, setProgress] = useState('')
+  const generation = useRef(null)
+  const retry = useRef(null)
   const [question, setQuestion] = useState('')
   const [busy, setBusy] = useState(false)
   const uploading = useRef(false)
@@ -67,7 +71,12 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
         messages.forEach((message, index) => {
           const question = messages[index - 1]
           if (message.role === 'assistant' && question?.role === 'user') {
-            restored.push({ question: question.content, answer: message.content,
+            const assessment = message.assessment || {}
+            const bullets = message.content.split('\n').filter(line => line.startsWith('- ')).map(line => line.slice(2))
+            restored.push({ question: question.content, answer: message.content, ...assessment,
+              options: assessment.controls,
+              suggestions: assessment.tool === 'questions' ? bullets : [],
+              keywords: assessment.tool === 'keywords' ? bullets : [],
               documentIds: question.document_ids, citations: message.citations })
           }
         })
@@ -168,18 +177,26 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
     if (!userQuestion || !documentIds?.length) return
     asking.current = true
     setBusy(true)
+    setProgress('')
+    const controller = new AbortController()
+    generation.current = controller
     try {
-      const result = await request('/api/chat/ask', {
+      const body = {
+        question: userQuestion, document_ids: documentIds,
+        ...(persistent ? { ...(regenerate ? (turns.at(-1)?.options || {}) : toolOptions),
+          conversation_id: conversationId || null, regenerate } :
+          { previous_questions: prior.slice(-3).map(turn => turn.question) }),
+      }
+      const key = JSON.stringify(body)
+      if (retry.current?.key !== key) retry.current = { key, id: crypto.randomUUID() }
+      const result = persistent ? await requestChatStream({ ...body, request_id: retry.current.id },
+        controller.signal, setProgress) : await request('/api/chat/ask', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          question: userQuestion,
-          document_ids: documentIds,
-          ...(persistent ? { conversation_id: conversationId || null, regenerate } :
-            { previous_questions: prior.slice(-3).map(turn => turn.question) }),
-        }),
+        body: key,
       })
-      setTurns([...prior, { ...result, question: userQuestion, documentIds }])
+      retry.current = null
+      setTurns([...prior, { ...result, question: userQuestion, documentIds, options: toolOptions }])
       if (!regenerate) setQuestion(current => current.trim() === userQuestion ? '' : current)
       showSources(result.citations)
       if (persistent) {
@@ -187,10 +204,39 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
         await reloadConversations().catch(error => notify(error.message, true))
       }
     } catch (error) {
-      notify(error.message, true)
+      if (!controller.signal.aborted) notify(error.message, true)
     } finally {
       asking.current = false
+      generation.current = null
       setBusy(false)
+    }
+  }
+
+  useEffect(() => () => generation.current?.abort(), [])
+
+  async function exportConversation(format) {
+    try {
+      const blob = await requestBlob(`/api/conversations/${conversationId}/export?format=${format}`)
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `conversation.${format}`
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+    } catch (error) {
+      notify(error.message, true)
+    }
+  }
+
+  async function searchKeyword(query) {
+    try {
+      const results = await request('/api/documents/search', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query, document_ids: availableSelection }),
+      })
+      showSources(results)
+    } catch (error) {
+      notify(error.message, true)
     }
   }
 
@@ -248,6 +294,9 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
         {view === 'documents' ? <ContentSearch selected={availableSelection} showSources={showSources} /> :
           <ChatPanel turns={turns} question={question} setQuestion={setQuestion} busy={busy || loadingHistory}
             selectedCount={availableSelection.length}
+            options={persistent ? toolOptions : undefined} setOptions={setToolOptions} progress={progress}
+            cancel={persistent && busy ? () => generation.current?.abort() : undefined}
+            exportConversation={conversationId ? exportConversation : undefined} searchKeyword={searchKeyword}
             ask={() => ask()} regenerate={() => ask(true)} clear={clear} showSources={showSources} notify={notify} />}
         <EvidencePanel citations={citations} preview={preview} selectPreview={setPreview} documents={documents}
           protectedPreview={persistent} />
