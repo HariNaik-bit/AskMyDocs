@@ -133,7 +133,9 @@ def quality(engine):
             retrieved = retrieve(engine.settings, engine._embed, request.question, request.previous_questions, selected)
             retrieval_ms = (perf_counter() - retrieval_started) * 1000
             engine.generator.case = case
+            answer_started = perf_counter()
             answer = engine.answer_for_documents(request, selected)
+            answer_ms = (perf_counter() - answer_started) * 1000
             row = score(case, answer, {doc.info.id: doc for doc in selected})
             rows[case.id] = {
                 "semantic": retrieval_metrics(case, ranked["semantic"], 5),
@@ -142,7 +144,8 @@ def quality(engine):
                 "classification": row["classification"], "credit": row["credit"],
                 "provenance": row["provenance"], "citations": row["cited"],
                 "correct_citations": row["correct_citations"], "abstention": answer.support == "insufficient",
-                "retrieval_ms": round(retrieval_ms, 3), "search_hits": len(retrieved.hits),
+                "retrieval_ms": round(retrieval_ms, 3), "mocked_answer_ms": round(answer_ms, 3),
+                "search_hits": len(retrieved.hits),
             }
         results[name] = rows
     return results
@@ -151,6 +154,7 @@ def quality(engine):
 def summarize_cases(rows):
     available = [row for row in rows.values() if "retrieval_ms" in row]
     latencies = sorted(row["retrieval_ms"] for row in available)
+    answers = sorted(row["mocked_answer_ms"] for row in available)
     summary = {"total_cases": len(rows), "scored_cases": len(available),
                "unavailable_cases": len(rows) - len(available),
                "correct_answers": sum(row["credit"] == 1 for row in available),
@@ -158,7 +162,9 @@ def summarize_cases(rows):
                "correct_citations": sum(row["correct_citations"] for row in available),
                "citations": sum(row["citations"] for row in available),
                "retrieval_mean_ms": round(mean(latencies), 3) if latencies else None,
-               "retrieval_p95_ms": latencies[ceil(.95 * len(latencies)) - 1] if latencies else None}
+               "retrieval_p95_ms": latencies[ceil(.95 * len(latencies)) - 1] if latencies else None,
+               "mocked_answer_mean_ms": round(mean(answers), 3) if answers else None,
+               "mocked_answer_p95_ms": answers[ceil(.95 * len(answers)) - 1] if answers else None}
     for method in ("hybrid", "semantic"):
         scored = [row[method] for row in available if row[method] is not None]
         summary[method] = {metric: round(mean(row[metric] for row in scored), 6) if scored else None
