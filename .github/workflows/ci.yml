@@ -67,7 +67,16 @@ jobs:
       - run: npm audit --audit-level=high
 
   linux-container:
-    runs-on: ubuntu-latest
+    name: Container smoke (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 35
     env:
       POSTGRES_PASSWORD: isolated_ci_password
@@ -82,6 +91,7 @@ jobs:
       - run: docker compose exec -T backend python - < scripts/container-smoke.py
       - run: docker compose restart backend && docker compose up -d --wait --wait-timeout 120
       - run: docker compose exec -T backend python - --verify-existing < scripts/container-smoke.py
+      - run: docker compose stats --no-stream
       - if: always()
         run: docker compose ps && docker compose logs --tail=100
       - if: always()
