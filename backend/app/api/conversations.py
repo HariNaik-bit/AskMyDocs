@@ -14,7 +14,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.api.auth import CurrentUser, Db, limit_ai
 from app.models import CitationRecord, Conversation, Document, Message, Operation, User, utcnow
-from app.rag.gemini import ProviderUnavailable
+from app.rag.gemini import GeminiBudgetExceeded, ProviderUnavailable
 from app.rag.tools import select_tool
 from app.schemas.conversations import ConversationInfo, Dashboard, RenameConversation, SavedMessage
 from app.schemas.workspace import Answer, AskRequest, Citation
@@ -205,6 +205,8 @@ def answer_question(body, request, owner, db, *, progress=None, cancelled=None):
         }), indexes, progress=progress, cancelled=cancelled)
     except KeyError:
         raise HTTPException(404, "A selected document was not found.") from None
+    except GeminiBudgetExceeded as error:
+        raise HTTPException(429, str(error), headers={"Retry-After": str(error.retry_after)}) from None
     except (ProviderUnavailable, IndexUnavailable) as error:
         raise HTTPException(503, str(error)) from None
     except OSError:

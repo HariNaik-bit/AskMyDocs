@@ -9,7 +9,7 @@ from app.api.uploads import read_pdf_upload
 from app.models import Document, Operation
 from app.schemas.workspace import Answer, AskRequest, Citation, DocumentInfo, SearchRequest
 from app.api.conversations import operation_metrics
-from app.rag.gemini import ProviderUnavailable
+from app.rag.gemini import GeminiBudgetExceeded, ProviderUnavailable
 from app.services.library import document_info
 from app.services.pdf import InvalidPDF, render_page
 from app.services.workspace import DocumentLimit, DuplicateDocument, IndexUnavailable
@@ -81,6 +81,8 @@ def run_tool(body, request, user, db, tool, ids=None):
                                                   documents)
     except KeyError:
         raise HTTPException(404, "A selected document was not found.") from None
+    except GeminiBudgetExceeded as error:
+        raise HTTPException(429, str(error), headers={"Retry-After": str(error.retry_after)}) from None
     except (ProviderUnavailable, IndexUnavailable) as error:
         raise HTTPException(503, str(error)) from None
     except OSError:

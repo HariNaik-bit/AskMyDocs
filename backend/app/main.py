@@ -3,7 +3,6 @@ import json
 import logging
 from secrets import token_urlsafe
 from tempfile import TemporaryFile
-from threading import BoundedSemaphore
 from time import perf_counter
 from uuid import uuid4
 
@@ -13,14 +12,16 @@ from fastapi.responses import JSONResponse
 from starlette.middleware.cors import CORSMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.datastructures import MutableHeaders
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.api import auth, conversations, documents
 from app.core.config import Settings
 from app.core.security import load_secret, passwords
 from app.database import session_factory
+from app.models import GeminiCallReservation
 from app.rag.gemini import GeminiGenerator
+from app.services.gemini_budget import GeminiBudget
 from app.services.library import Library
 from app.services.workspace import RagEngine
 
@@ -84,10 +85,14 @@ def create_app(settings: Settings | None = None, *, encoder=None, generator=None
     app.state.dummy_password_hash = passwords.hash(token_urlsafe(24)) if factory else ""
     app.state.auth_limits = auth.AuthRateLimiter()
     app.state.ai_limits = auth.AuthRateLimiter()
-    app.state.upload_slots = BoundedSemaphore(settings.concurrent_uploads)
     if generator is None:
-        generator = GeminiGenerator(settings.gemini_api_key, settings.gemini_model, settings.rag_output_tokens)
+        budget = (GeminiBudget(factory, per_minute=settings.gemini_calls_per_minute,
+                               per_day=settings.gemini_calls_per_day)
+                  if settings.app_env == "production" else None)
+        generator = GeminiGenerator(settings.gemini_api_key, settings.gemini_model, settings.rag_output_tokens,
+                                   reserve=budget.reserve if budget else None)
     app.state.library = Library(settings, RagEngine(settings, generator, encoder), storage_transport=storage_transport)
+    app.state.upload_slots = app.state.library.processing_slots
     app.include_router(auth.router)
     app.include_router(documents.router)
     app.include_router(conversations.router)
@@ -108,6 +113,8 @@ def create_app(settings: Settings | None = None, *, encoder=None, generator=None
                 raise OSError("Database is unset")
             with factory() as session:
                 session.execute(text("SELECT 1"))
+                if settings.app_env == "production":
+                    session.execute(select(GeminiCallReservation.id).limit(1))
             library = app.state.library
             if library.remote_pdfs is not None:
                 library.remote_pdfs.require_private_bucket()

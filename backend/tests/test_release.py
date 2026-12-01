@@ -10,7 +10,7 @@ from app.main import create_app
 from app.schemas.workspace import Evidence, GeneratedAnswer
 from app.services.workspace import INSUFFICIENT, RagEngine
 from test_phase4_tools import document
-from test_phase3_postgres import SESSION, login, settings, signup, test_url
+from test_phase3_postgres import SESSION, login, settings, signup, test_url, upload
 from conftest import FakeEncoder
 
 
@@ -75,3 +75,22 @@ def test_evidenced_source_markers_do_not_become_numeric_claims(text, expected):
         [(doc.info, doc.index.chunks[0]) for doc in (first, second)], deadline=perf_counter() + 3)
     assert results.answer == expected
     assert len(results.citations) == (0 if expected == INSUFFICIENT else 2)
+
+
+@pytest.mark.skipif(not os.getenv("ASKMYDOCS_TEST_DATABASE_URL"), reason="requires isolated PostgreSQL")
+def test_single_ocr_slot_is_shared_by_upload_and_reindex(settings, generator):
+    app = create_app(settings.model_copy(update={"concurrent_uploads": 1}), encoder=FakeEncoder(), generator=generator)
+    with TestClient(app) as client:
+        email, created = signup(client)
+        assert created.status_code == 201
+        auth = login(client, email)
+        document = upload(client, auth)
+        assert document.status_code == 201
+        url = f"/api/documents/{document.json()['id']}/reindex"
+        assert app.state.upload_slots.acquire(blocking=False)
+        try:
+            assert upload(client, auth).status_code == 429
+            assert client.post(url, headers=auth).status_code == 503
+        finally:
+            app.state.upload_slots.release()
+        assert client.post(url, headers=auth).status_code == 200

@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from hashlib import sha256
 from logging import getLogger
-from threading import Lock
+from threading import BoundedSemaphore, Lock
 from time import perf_counter
 from uuid import UUID, uuid4
 
@@ -17,7 +17,7 @@ from app.services.layout import EXTRACTION_VERSION, extract_structured_pages
 from app.services.pdf import InvalidPDF
 from app.services.pdf_cleanup import RETRY_INTERVAL, cleanup_ready_pdfs, remote_pdf_storage
 from app.services.storage import LocalStorage
-from app.services.workspace import DocumentLimit, DuplicateDocument
+from app.services.workspace import DocumentLimit, DuplicateDocument, IndexUnavailable
 
 logger = getLogger(__name__)
 
@@ -42,6 +42,7 @@ class Library:
         self.indexes = LocalStorage(settings.faiss_storage_path, ".faiss") if settings.faiss_cache_enabled else None
         self.active = {}
         self.status_lock = Lock()
+        self.processing_slots = BoundedSemaphore(settings.concurrent_uploads)
 
     def close(self):
         if self.remote_pdfs is not None:
@@ -197,7 +198,7 @@ class Library:
 
     def _load_index(self, db, doc):
         if doc.extraction_version < EXTRACTION_VERSION:
-            upgraded = self._upgrade_extraction(db, doc)
+            upgraded = self._upgrade_extraction(db, doc, defer_if_busy=True)
             if upgraded is not None:
                 return upgraded
         rows = db.scalars(select(DocumentChunk).where(DocumentChunk.document_id == doc.id)
@@ -227,7 +228,17 @@ class Library:
         doc.index_hash = sha256(payload).hexdigest()
         return IndexedDocument(document_info(doc), rebuilt)
 
-    def _upgrade_extraction(self, db, doc):
+    def _upgrade_extraction(self, db, doc, *, defer_if_busy=False):
+        if not self.processing_slots.acquire(blocking=False):
+            if defer_if_busy:
+                return None
+            raise IndexUnavailable("PDF processing is busy. Try again shortly.")
+        try:
+            return self._rebuild_extraction(db, doc)
+        finally:
+            self.processing_slots.release()
+
+    def _rebuild_extraction(self, db, doc):
         # The caller owns the row lock. A failed transaction keeps the old chunk snapshot;
         # a mismatched file digest is rebuilt from that committed snapshot on the next read.
         try:

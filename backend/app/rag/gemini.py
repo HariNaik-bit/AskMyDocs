@@ -1,3 +1,4 @@
+from collections.abc import Callable
 import json
 
 from google import genai
@@ -38,15 +39,24 @@ class ProviderUnavailable(RuntimeError):
     pass
 
 
+class GeminiBudgetExceeded(ProviderUnavailable):
+    def __init__(self, retry_after: int):
+        super().__init__("The application Gemini call budget is exhausted. Try again later.")
+        self.retry_after = retry_after
+
+
 class GeminiGenerator:
-    def __init__(self, key: str, model: str, output_tokens: int = 4500):
+    def __init__(self, key: str, model: str, output_tokens: int = 4500, *, reserve: Callable[[], None] | None = None):
         self.key = key
         self.model = model
         self.output_tokens = output_tokens
+        self.reserve = reserve
 
     def generate(self, payload: dict, *, timeout_ms: int = 40000) -> GeneratedAnswer | None:
         if not self.key:
             raise ProviderUnavailable("Configure GEMINI_API_KEY in backend/.env and restart the API.")
+        if self.reserve is not None:
+            self.reserve()
         try:
             options = types.HttpOptions(timeout=min(timeout_ms, 40000), retry_options=types.HttpRetryOptions(attempts=1))
             with genai.Client(api_key=self.key, http_options=options) as client:

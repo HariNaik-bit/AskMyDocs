@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     app_env: Literal["development", "production"] = "development"
     ai_requests_per_minute: int = Field(default=12, ge=1, le=120)
     ai_requests_global_per_minute: int = Field(default=30, ge=1, le=240)
+    gemini_calls_per_minute: int = Field(default=2, ge=1, le=120)
+    gemini_calls_per_day: int = Field(default=10, ge=1, le=10000)
     concurrent_uploads: int = Field(default=2, ge=1, le=8)
     gemini_model: str = "gemini-3.5-flash-lite"
     embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2"
@@ -75,6 +77,8 @@ class Settings(BaseSettings):
         object_settings = (self.supabase_storage_url, self.supabase_storage_bucket, self.supabase_storage_key)
         if (self.pdf_storage_backend == "supabase" or any(object_settings)) and not all(object_settings):
             raise ValueError("Set the Supabase Storage URL, private bucket and server key together")
+        if self.gemini_calls_per_minute > self.gemini_calls_per_day:
+            raise ValueError("Gemini calls per minute cannot exceed the daily budget")
         if self.app_env == "production":
             from app.database import postgres_url
 

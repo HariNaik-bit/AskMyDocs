@@ -120,6 +120,13 @@ class Message(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class GeminiCallReservation(Base):
+    __tablename__ = "gemini_call_reservations"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    reserved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+
+
 class CitationRecord(Base):
     __tablename__ = "citations"
     __table_args__ = (CheckConstraint("page > 0", name="ck_citation_page"),)
