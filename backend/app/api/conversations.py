@@ -9,6 +9,7 @@ from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
+from app.api.streaming import stream_bytes
 from sqlalchemy import delete, func, select
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -111,7 +112,7 @@ def export_conversation(conversation_id: UUID, user: CurrentUser, db: Db,
         content = export_text(conversation.title, date, messages, markdown=format == "md")
         mime = "text/markdown" if format == "md" else "text/plain"
     filename = export_filename(conversation.title, format)
-    return Response(content, media_type=mime, headers={
+    return stream_bytes(content.encode() if isinstance(content, str) else content, mime, {
         "Content-Disposition": f'attachment; filename="{filename}"', "Cache-Control": "no-store",
     })
 

@@ -121,6 +121,9 @@ export async function requestChatStream(body, signal, onProgress) {
 }
 
 export function uploadPdf(file, onStatus, allowRetry = true) {
+  if (import.meta.env.VITE_DIRECT_SUPABASE_UPLOADS === '1') {
+    return uploadDirectPdf(file, onStatus)
+  }
   return new Promise((resolve, reject) => {
     const uploadId = crypto.randomUUID()
     const monitor = new AbortController()
@@ -178,4 +181,62 @@ export function uploadPdf(file, onStatus, allowRetry = true) {
     xhr.ontimeout = () => reject(new Error('Indexing took too long. Refresh the library before retrying.'))
     xhr.send(file)
   })
+}
+
+
+async function uploadDirectPdf(file, onStatus) {
+  const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer())
+  const sha256 = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
+  const collection = '/api/documents/uploads/tickets'
+  const ticket = await request(collection, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ filename: file.name, size: file.size, sha256 }),
+  })
+  await new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open('PUT', ticket.upload_url)
+    xhr.setRequestHeader('Content-Type', 'application/pdf')
+    xhr.timeout = 300000
+    // The URL is an upload capability. Do not attach the AskMyDocs bearer token or cookies.
+    xhr.upload.onprogress = event => {
+      if (event.lengthComputable && event.total > 0) {
+        onStatus({ stage: 'uploading', progress: Math.floor(event.loaded * 100 / event.total) })
+      }
+    }
+    xhr.onload = () => xhr.status >= 200 && xhr.status < 300
+      ? resolve() : reject(new Error('Private storage rejected the PDF upload.'))
+    xhr.onerror = () => reject(new Error('Private storage could not be reached.'))
+    xhr.ontimeout = () => reject(new Error('The storage upload timed out.'))
+    xhr.send(file)
+  })
+  onStatus({ stage: 'processing' })
+  const path = collection + '/' + encodeURIComponent(ticket.id)
+  const started = Date.now()
+  let transientRetries = 0
+  while (Date.now() - started < 480000) {
+    const monitor = new AbortController()
+    const poll = setInterval(async () => {
+      try {
+        const status = await request(path, { signal: monitor.signal, cache: 'no-store' })
+        if (!monitor.signal.aborted) onStatus({ stage: status.stage })
+      } catch {
+        // Finalization remains authoritative if progress polling is interrupted.
+      }
+    }, 2500)
+    try {
+      const result = await authenticatedFetch(path + '/finalize', { method: 'POST' })
+      if ([502, 503, 504].includes(result.status) && transientRetries < 3) {
+        transientRetries += 1
+      } else {
+        if (!result.ok) throw new Error(await errorMessage(result))
+        const payload = await result.json()
+        if (payload.id) return payload
+      }
+    } finally {
+      monitor.abort()
+      clearInterval(poll)
+    }
+    await new Promise(resolve => setTimeout(resolve, 2500))
+  }
+  throw new Error('Indexing is still pending. Refresh the library before starting another upload.')
 }

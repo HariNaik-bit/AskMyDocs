@@ -1,3 +1,4 @@
+from collections import OrderedDict
 from dataclasses import dataclass
 from hashlib import sha256
 from logging import getLogger
@@ -13,6 +14,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.models import Document, DocumentChunk, PendingPDFCleanup, User, utcnow
 from app.rag.index import Chunk, VectorIndex, split_structured_pages
 from app.schemas.workspace import DocumentInfo
+from app.services.document_info import document_info
 from app.services.layout import EXTRACTION_VERSION, extract_structured_pages
 from app.services.pdf import InvalidPDF
 from app.services.pdf_cleanup import RETRY_INTERVAL, cleanup_ready_pdfs, remote_pdf_storage
@@ -20,11 +22,6 @@ from app.services.storage import LocalStorage
 from app.services.workspace import DocumentLimit, DuplicateDocument, IndexUnavailable
 
 logger = getLogger(__name__)
-
-
-def document_info(doc):
-    return DocumentInfo(id=doc.id, name=doc.original_name, size=doc.size, page_count=doc.page_count,
-                        chunk_count=doc.chunk_count, uploaded_at=doc.uploaded_at, status=doc.status, ocr_pages=doc.ocr_pages)
 
 
 @dataclass(frozen=True)
@@ -42,6 +39,9 @@ class Library:
         self.indexes = LocalStorage(settings.faiss_storage_path, ".faiss") if settings.faiss_cache_enabled else None
         self.active = {}
         self.status_lock = Lock()
+        self.pdf_cache = OrderedDict()
+        self.pdf_cache_lock = Lock()
+        self.pdf_cache_bytes = 0
         self.processing_slots = BoundedSemaphore(settings.concurrent_uploads)
 
     def close(self):
@@ -53,9 +53,25 @@ class Library:
             return self.pdfs.read(doc.owner_id, doc.storage_id)
         if self.remote_pdfs is None or self.remote_pdfs.scope != doc.storage_scope:
             raise OSError("The configured private bucket does not match this document.")
+        key = (doc.owner_id, doc.storage_id, doc.content_hash)
+        if self.settings.vercel_preview:
+            with self.pdf_cache_lock:
+                cached = self.pdf_cache.get(key)
+                if cached is not None:
+                    self.pdf_cache.move_to_end(key)
+                    return cached
         content = self.remote_pdfs.read(doc.owner_id, doc.storage_id)
         if len(content) != doc.size or sha256(content).hexdigest() != doc.content_hash:
             raise OSError("Stored PDF content did not match the uploaded document.")
+        if self.settings.vercel_preview:
+            with self.pdf_cache_lock:
+                old = self.pdf_cache.pop(key, b"")
+                self.pdf_cache_bytes -= len(old)
+                self.pdf_cache[key] = content
+                self.pdf_cache_bytes += len(content)
+                while self.pdf_cache_bytes > 20 * 1024**2 or len(self.pdf_cache) > 16:
+                    _, removed = self.pdf_cache.popitem(last=False)
+                    self.pdf_cache_bytes -= len(removed)
         return content
 
     def _cache_index(self, owner, storage_id, payload):
@@ -86,7 +102,11 @@ class Library:
         if db.scalar(select(func.count()).select_from(Document).where(Document.owner_id == owner)) >= self.settings.max_documents:
             raise DocumentLimit("The workspace document limit has been reached.")
 
-    def upload(self, db, owner, name, content, upload_id):
+    def upload(self, db, owner, name, content, upload_id, *, document_id=None, on_stage=None, on_commit=None):
+        def progress(stage):
+            self._stage(key, stage)
+            if on_stage is not None:
+                on_stage(stage)
         key = (owner, upload_id or uuid4())
         with self.status_lock:
             if key in self.active:
@@ -100,18 +120,18 @@ class Library:
             digest = sha256(content).hexdigest()
             self._check_constraints(db, owner, digest)
             db.rollback()
-            self._stage(key, "extracting")
+            progress("extracting")
             ocr_pages = []
             pages = extract_structured_pages(content, self.settings.max_pdf_pages, ocr_settings=self.settings,
-                                             ocr_report=ocr_pages, on_ocr=lambda: self._stage(key, "ocr"))
+                                             ocr_report=ocr_pages, on_ocr=lambda: progress("ocr"))
             chunks = split_structured_pages(pages, self.settings.chunk_size, self.settings.chunk_overlap)
             if not chunks:
                 codes = ", ".join(sorted({page["status"] for page in ocr_pages}))
                 message = "This PDF has no extractable text. Scanned PDFs require OCR."
                 raise InvalidPDF(f"{message} OCR status: {codes}." if codes else message)
-            self._stage(key, "embedding")
+            progress("embedding")
             vectors = np.asarray(self.rag._embed([chunk.text for chunk in chunks]), dtype="<f4")
-            self._stage(key, "indexing")
+            progress("indexing")
             index = faiss.serialize_index(VectorIndex(chunks, vectors).index).tobytes()
             pending = None
             if remote is not None:
@@ -125,7 +145,7 @@ class Library:
                     raise OSError("The upload reservation expired. Try the upload again.")
             db.scalar(select(User.id).where(User.id == owner).with_for_update())
             self._check_constraints(db, owner, digest)
-            document_id = uuid4()
+            document_id = document_id or uuid4()
             doc = Document(id=document_id, owner_id=owner, original_name=name, storage_id=storage_id,
                            storage_backend="supabase" if remote is not None else "local",
                            storage_scope=remote.scope if remote is not None else None,
@@ -139,6 +159,8 @@ class Library:
                                     position=position, vector=vector.tobytes())
                        for position, (chunk, vector) in enumerate(zip(chunks, vectors, strict=True)))
             db.flush()
+            if on_commit is not None:
+                on_commit(db)
             writing = True
             (remote if remote is not None else self.pdfs).write(owner, storage_id, content)
             self._cache_index(owner, storage_id, index)

@@ -8,21 +8,10 @@ from app.rag.retrieval import IDENTIFIER, NUMBERED_LINE, catalog_table_item, ret
 from app.rag.tools import action_plan, select_tool
 from app.rag.verification import assess
 from app.rag.gemini import GeminiGenerator
+from app.services.workspace_errors import DocumentLimit, DuplicateDocument, IndexUnavailable
 from app.schemas.workspace import Answer, AskRequest, Citation, DocumentInfo
 
 INSUFFICIENT = "I couldn't find sufficient information in the uploaded documents to answer this question."
-
-
-class DuplicateDocument(ValueError):
-    pass
-
-
-class DocumentLimit(ValueError):
-    pass
-
-
-class IndexUnavailable(RuntimeError):
-    pass
 
 
 class RagEngine:

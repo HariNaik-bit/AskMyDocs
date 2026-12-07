@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
@@ -59,6 +60,8 @@ class Settings(BaseSettings):
     supabase_storage_bucket: str = ""
     supabase_storage_key: str = Field(default="", repr=False)
     faiss_cache_enabled: bool = True
+    vercel_preview: bool = False
+    preview_storage_read_budget: int = Field(default=3_000_000_000, gt=0, le=3_000_000_000)
     cors_origins: list[str] = [
         "http://localhost:5173", "http://127.0.0.1:5173",
         "http://localhost:5174", "http://127.0.0.1:5174",
@@ -79,6 +82,10 @@ class Settings(BaseSettings):
             raise ValueError("Set the Supabase Storage URL, private bucket and server key together")
         if self.gemini_calls_per_minute > self.gemini_calls_per_day:
             raise ValueError("Gemini calls per minute cannot exceed the daily budget")
+        if self.vercel_preview and (
+            self.app_env != "production" or not self.database_url or self.pdf_storage_backend != "supabase" or self.faiss_cache_enabled
+        ):
+            raise ValueError("Preview requires production security, PostgreSQL and private Supabase with local FAISS cache disabled")
         if self.app_env == "production":
             from app.database import postgres_url
 
@@ -87,8 +94,18 @@ class Settings(BaseSettings):
                 raise ValueError("Production requires DATABASE_URL, GEMINI_API_KEY and a random JWT_SECRET_KEY")
             if not self.refresh_cookie_secure:
                 raise ValueError("Production requires REFRESH_COOKIE_SECURE=true")
-            if postgres_url(self.database_url).query.get("sslmode") != "verify-full":
+            database = postgres_url(self.database_url)
+            if database.query.get("sslmode") != "verify-full":
                 raise ValueError("Production requires PostgreSQL TLS with sslmode=verify-full")
+            if self.vercel_preview and (
+                "-pooler" in (database.host or "").split(".")[0]
+                or not re.fullmatch(r"-csearch_path=askmydocs_preview_[a-z0-9_]{1,30}",
+                                    str(database.query.get("options", "")))
+                or database.query.get("channel_binding") != "require"
+                or database.query.get("sslrootcert") != "system"
+            ):
+                raise ValueError("Preview requires the direct Neon URL, required channel binding, system trust, "
+                                 "and an isolated askmydocs_preview_* search path")
             if not self.cors_origins or any(
                 (url := urlsplit(origin)).scheme != "https" or not url.hostname or url.username
                 or url.path or url.query or url.fragment or "*" in origin for origin in self.cors_origins

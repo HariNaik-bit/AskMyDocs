@@ -92,6 +92,17 @@ def create_app(settings: Settings | None = None, *, encoder=None, generator=None
         generator = GeminiGenerator(settings.gemini_api_key, settings.gemini_model, settings.rag_output_tokens,
                                    reserve=budget.reserve if budget else None)
     app.state.library = Library(settings, RagEngine(settings, generator, encoder), storage_transport=storage_transport)
+    if settings.vercel_preview:
+        from app.api.preview_uploads import router as preview_uploads
+        from app.services.preview_controls import SharedPDFSlot, SharedUsage
+
+        app.state.auth_limits = SharedUsage(factory, "auth")
+        app.state.ai_limits = SharedUsage(factory, "ai")
+        app.state.library.processing_slots = SharedPDFSlot(factory.kw["bind"])
+        reads = SharedUsage(factory, "supabase")
+        app.state.library.remote_pdfs.reserve_read = lambda byte_limit: reads.allow_read(
+            byte_limit, settings.preview_storage_read_budget)
+        app.include_router(preview_uploads)
     app.state.upload_slots = app.state.library.processing_slots
     app.include_router(auth.router)
     app.include_router(documents.router)

@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
-    JSON, BigInteger, CheckConstraint, DateTime, Float, ForeignKey, Integer, LargeBinary, String, Text, UniqueConstraint,
+    JSON, BigInteger, CheckConstraint, DateTime, Float, ForeignKey, Index, Integer, LargeBinary, String, Text, UniqueConstraint,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -150,3 +150,31 @@ class Operation(Base):
     tool: Mapped[str] = mapped_column(String(24))
     metrics: Mapped[dict] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class PreviewUpload(Base):
+    """A private upload ticket and its resumable finalization lease."""
+
+    __tablename__ = "preview_uploads"
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    owner_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    staging_id: Mapped[UUID] = mapped_column(unique=True)
+    filename: Mapped[str] = mapped_column(String(255))
+    size: Mapped[int] = mapped_column(BigInteger)
+    digest: Mapped[str] = mapped_column(String(64))
+    stage: Mapped[str] = mapped_column(String(24))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    lease_token: Mapped[UUID | None]
+    lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class PreviewUsageEvent(Base):
+    """Shared sliding-window usage for the request-driven preview."""
+
+    __tablename__ = "preview_usage_events"
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    bucket: Mapped[str] = mapped_column(String(64))
+    seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    cost: Mapped[int] = mapped_column(BigInteger)
+    __table_args__ = (Index("ix_preview_usage_bucket_time", "bucket", "seen_at"),
+                      Index("ix_preview_usage_time", "seen_at"))

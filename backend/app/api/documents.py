@@ -6,6 +6,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.api.auth import CurrentUser, Db, limit_ai
 from app.api.uploads import read_pdf_upload
+from app.api.streaming import stream_bytes
 from app.models import Document, Operation
 from app.schemas.workspace import Answer, AskRequest, Citation, DocumentInfo, SearchRequest
 from app.api.conversations import operation_metrics
@@ -173,7 +174,7 @@ def preview_image(document_id, page, request, user, db):
         raise HTTPException(503, "PDF storage is temporarily unavailable.") from None
     except (ValueError, RuntimeError):
         raise HTTPException(422, "This PDF page could not be rendered.") from None
-    return Response(image, media_type="image/png", headers={"Cache-Control": "no-store"})
+    return stream_bytes(image, "image/png", {"Cache-Control": "no-store"})
 
 
 @router.delete("/{document_id}", status_code=204)
