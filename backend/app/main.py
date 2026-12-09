@@ -2,27 +2,25 @@ from contextlib import asynccontextmanager
 import json
 import logging
 from secrets import token_urlsafe
-from tempfile import TemporaryFile
 from time import perf_counter
 from uuid import uuid4
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from starlette.datastructures import MutableHeaders
 from starlette.middleware.cors import CORSMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
-from starlette.datastructures import MutableHeaders
-from sqlalchemy import select, text
-from sqlalchemy.exc import SQLAlchemyError
 
 from app.api import auth, conversations, documents
 from app.core.config import Settings
+from app.core.preview_health_host import PreviewHealthHostMiddleware, deployment_health_host
 from app.core.security import load_secret, passwords
 from app.database import session_factory
-from app.models import GeminiCallReservation
 from app.rag.gemini import GeminiGenerator
 from app.services.gemini_budget import GeminiBudget
 from app.services.library import Library
+from app.services.readiness import check_dependencies
 from app.services.workspace import RagEngine
 
 logger = logging.getLogger("uvicorn.error")
@@ -49,6 +47,7 @@ class OperationalHeaders:
                     headers["Cache-Control"] = "no-store"
                 if self.production:
                     headers["Strict-Transport-Security"] = "max-age=31536000"
+                if self.production and scope["path"] != "/ready":
                     logger.info(json.dumps({
                         "id": request_id, "method": scope["method"],
                         "route": getattr(scope.get("route"), "path", "unmatched"),
@@ -74,7 +73,12 @@ def create_app(settings: Settings | None = None, *, encoder=None, generator=None
                 factory.kw["bind"].dispose()
 
     app = FastAPI(title="AskMyDocs", version="1.0.0rc1", lifespan=lifespan)
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.trusted_hosts)
+    health_host = deployment_health_host(production=settings.vercel_production) if settings.hosted else None
+    if health_host:
+        app.add_middleware(PreviewHealthHostMiddleware, allowed_hosts=settings.trusted_hosts,
+                           deployment_host=health_host)
+    else:
+        app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.trusted_hosts)
     app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_credentials=True,
                        allow_methods=["GET", "POST", "PATCH", "DELETE"],
                        allow_headers=["Authorization", "Content-Type", "X-AskMyDocs-Session"])
@@ -87,22 +91,28 @@ def create_app(settings: Settings | None = None, *, encoder=None, generator=None
     app.state.ai_limits = auth.AuthRateLimiter()
     if generator is None:
         budget = (GeminiBudget(factory, per_minute=settings.gemini_calls_per_minute,
-                               per_day=settings.gemini_calls_per_day)
+                               per_day=settings.gemini_calls_per_day,
+                               schema='askmydocs_preview_vercel' if settings.vercel_production else None)
                   if settings.app_env == "production" else None)
         generator = GeminiGenerator(settings.gemini_api_key, settings.gemini_model, settings.rag_output_tokens,
                                    reserve=budget.reserve if budget else None)
     app.state.library = Library(settings, RagEngine(settings, generator, encoder), storage_transport=storage_transport)
-    if settings.vercel_preview:
+    if settings.hosted:
         from app.api.preview_uploads import router as preview_uploads
         from app.services.preview_controls import SharedPDFSlot, SharedUsage
 
         app.state.auth_limits = SharedUsage(factory, "auth")
         app.state.ai_limits = SharedUsage(factory, "ai")
         app.state.library.processing_slots = SharedPDFSlot(factory.kw["bind"])
-        reads = SharedUsage(factory, "supabase")
+        reads = SharedUsage(factory, "supabase", schema="askmydocs_preview_vercel" if settings.vercel_production else None)
         app.state.library.remote_pdfs.reserve_read = lambda byte_limit: reads.allow_read(
             byte_limit, settings.preview_storage_read_budget)
         app.include_router(preview_uploads)
+    if settings.vercel_production:
+        from app.core.release_access import ReleaseBoundary
+        from app.api.release import router as release_router
+        app.add_middleware(ReleaseBoundary, factory=factory, settings=settings)
+        app.include_router(release_router)
     app.state.upload_slots = app.state.library.processing_slots
     app.include_router(auth.router)
     app.include_router(documents.router)
@@ -113,30 +123,17 @@ def create_app(settings: Settings | None = None, *, encoder=None, generator=None
         details = [{"loc": item["loc"], "msg": item["msg"], "type": item["type"]} for item in error.errors()]
         return JSONResponse(status_code=422, content={"detail": details})
 
+    @app.get("/api/release-policy")
+    def release_policy():
+        return {"restricted": settings.vercel_production, "version": "india-adult-demo-2026-12-09"}
+
     @app.get("/health")
     def health() -> dict[str, str]:
         return {"status": "ok"}
 
     @app.get("/ready")
     def readiness():
-        try:
-            if factory is None:
-                raise OSError("Database is unset")
-            with factory() as session:
-                session.execute(text("SELECT 1"))
-                if settings.app_env == "production":
-                    session.execute(select(GeminiCallReservation.id).limit(1))
-            library = app.state.library
-            if library.remote_pdfs is not None:
-                library.remote_pdfs.require_private_bucket()
-            stores = (library.pdfs if settings.pdf_storage_backend == "local" else None, library.indexes)
-            for store in stores:
-                if store is None:
-                    continue
-                store.root.mkdir(parents=True, exist_ok=True)
-                with TemporaryFile(dir=store.root):
-                    pass
-        except (OSError, SQLAlchemyError):
+        if not check_dependencies(factory, settings, app.state.library):
             return JSONResponse(status_code=503, content={"status": "unavailable"})
         encoder_ready = getattr(app.state.library.rag.encoder, "model", None) is not None
         return {"status": "ready", "version": app.version, "embedding_model_loaded": encoder_ready}

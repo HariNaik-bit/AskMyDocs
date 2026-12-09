@@ -61,6 +61,18 @@ class Settings(BaseSettings):
     supabase_storage_key: str = Field(default="", repr=False)
     faiss_cache_enabled: bool = True
     vercel_preview: bool = False
+    vercel_production: bool = False
+    release_max_users: int = Field(default=10, ge=1, le=20)
+    release_signups_per_day: int = Field(default=3, ge=1, le=5)
+    release_user_requests_per_minute: int = Field(default=60, ge=1, le=120)
+    release_ip_requests_per_minute: int = Field(default=120, ge=1, le=240)
+    release_storage_bytes: int = Field(default=400_000_000, ge=20_971_520, le=400_000_000)
+    cron_secret: str = Field(default="", repr=False)
+
+    @property
+    def hosted(self):
+        return self.vercel_preview or self.vercel_production
+
     preview_storage_read_budget: int = Field(default=3_000_000_000, gt=0, le=3_000_000_000)
     cors_origins: list[str] = [
         "http://localhost:5173", "http://127.0.0.1:5173",
@@ -82,10 +94,27 @@ class Settings(BaseSettings):
             raise ValueError("Set the Supabase Storage URL, private bucket and server key together")
         if self.gemini_calls_per_minute > self.gemini_calls_per_day:
             raise ValueError("Gemini calls per minute cannot exceed the daily budget")
-        if self.vercel_preview and (
+        if self.vercel_preview and self.vercel_production:
+            raise ValueError("Select exactly one hosted environment")
+        if self.hosted and (
             self.app_env != "production" or not self.database_url or self.pdf_storage_backend != "supabase" or self.faiss_cache_enabled
         ):
             raise ValueError("Preview requires production security, PostgreSQL and private Supabase with local FAISS cache disabled")
+        if self.vercel_production:
+            if (len(self.cron_secret) < 43 or len(set(self.cron_secret)) < 16
+                    or self.cron_secret == self.jwt_secret_key):
+                raise ValueError("Production requires an independent random CRON_SECRET")
+            if self.gemini_calls_per_minute != 2 or self.gemini_calls_per_day != 10:
+                raise ValueError("The shared release budget is fixed at two calls per minute and ten per day")
+            if self.gemini_model != "gemini-3.5-flash-lite":
+                raise ValueError("The release requires the reviewed free Gemini model")
+            if (self.supabase_storage_url != "https://lgimxeorcsofqoufbjdu.supabase.co"
+                    or self.supabase_storage_bucket != "private-pdfs"):
+                raise ValueError("The release requires the existing private storage project")
+            if len(self.cors_origins) != 1 or len(self.trusted_hosts) != 1:
+                raise ValueError("Production requires a single approved origin and hostname")
+            if urlsplit(self.cors_origins[0]).hostname != self.trusted_hosts[0]:
+                raise ValueError("The production origin and hostname must agree")
         if self.app_env == "production":
             from app.database import postgres_url
 
@@ -106,6 +135,13 @@ class Settings(BaseSettings):
             ):
                 raise ValueError("Preview requires the direct Neon URL, required channel binding, system trust, "
                                  "and an isolated askmydocs_preview_* search path")
+            if self.vercel_production and (
+                "-pooler" in (database.host or "").split(".")[0]
+                or database.query.get("options") != "-csearch_path=public"
+                or database.query.get("channel_binding") != "require"
+                or database.query.get("sslrootcert") != "system"
+            ):
+                raise ValueError("Production requires direct PostgreSQL, public schema and strict TLS with channel binding")
             if not self.cors_origins or any(
                 (url := urlsplit(origin)).scheme != "https" or not url.hostname or url.username
                 or url.path or url.query or url.fragment or "*" in origin for origin in self.cors_origins

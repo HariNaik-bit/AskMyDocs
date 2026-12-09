@@ -55,7 +55,7 @@ def protect_session_request(request: Request):
 
 
 def limit(request, operation, quota=15):
-    ip = request.client.host if request.client else "unknown"
+    ip = getattr(request.state, "release_ip", None) or (request.client.host if request.client else "unknown")
     request.app.state.auth_limits.check((ip, operation), quota)
 
 
@@ -86,6 +86,11 @@ def current_user(request: Request, db: Db,
     ))
     if user is None:
         raise unauthorized("Session expired or invalid.")
+    if request.app.state.settings.vercel_production:
+        from app.services.release_admission import require_admission
+        request.app.state.auth_limits.check(("user", user.id), request.app.state.settings.release_user_requests_per_minute)
+        if request.url.path not in {"/api/release/consent", "/api/auth/me"}:
+            require_admission(db, user.id)
     return user
 
 
@@ -128,9 +133,16 @@ def read_refresh(request, db):
 @router.post("/register", status_code=201, response_model=Profile, dependencies=[Depends(protect_session_request)])
 def register(body: Register, request: Request, db: Db):
     limit(request, "register")
-    user = User(full_name=body.full_name, email=body.email.lower(), password_hash=passwords.hash(body.password))
+    user = User(full_name=body.full_name, email=body.email.lower(), password_hash="")
+    if not request.app.state.settings.vercel_production:
+        user.password_hash = passwords.hash(body.password)
     db.add(user)
     try:
+        if request.app.state.settings.vercel_production:
+            from app.services.release_admission import enroll
+            with db.no_autoflush:
+                enroll(db, user, body, request.app.state.settings)
+            user.password_hash = passwords.hash(body.password)
         db.commit()
     except IntegrityError:
         db.rollback()
@@ -141,6 +153,8 @@ def register(body: Register, request: Request, db: Db):
 @router.post("/login", response_model=TokenResponse, dependencies=[Depends(protect_session_request)])
 def login(body: Login, request: Request, response: Response, db: Db):
     limit(request, "login")
+    if request.app.state.settings.vercel_production:
+        request.app.state.auth_limits.check(("login-account", body.email.lower()), 10)
     user = db.scalar(select(User).where(User.email == body.email.lower()).with_for_update())
     encoded = user.password_hash if user else request.app.state.dummy_password_hash
     if not password_matches(encoded, body.password) or user is None:

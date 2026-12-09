@@ -178,3 +178,27 @@ class PreviewUsageEvent(Base):
     cost: Mapped[int] = mapped_column(BigInteger)
     __table_args__ = (Index("ix_preview_usage_bucket_time", "bucket", "seen_at"),
                       Index("ix_preview_usage_time", "seen_at"))
+
+
+class ReleaseInvitation(Base):
+    __tablename__ = "release_invitations"
+    token_digest: Mapped[str] = mapped_column(String(64), primary_key=True)
+    email_digest: Mapped[str] = mapped_column(String(64))
+    reviewed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    user_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+
+
+class ReleaseConsent(Base):
+    __tablename__ = "release_consents"
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    policy_version: Mapped[str] = mapped_column(String(64))
+    accepted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ReleaseDocumentApproval(Base):
+    __tablename__ = "release_document_approvals"
+    content_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    reviewed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

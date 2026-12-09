@@ -54,7 +54,7 @@ class Library:
         if self.remote_pdfs is None or self.remote_pdfs.scope != doc.storage_scope:
             raise OSError("The configured private bucket does not match this document.")
         key = (doc.owner_id, doc.storage_id, doc.content_hash)
-        if self.settings.vercel_preview:
+        if self.settings.hosted:
             with self.pdf_cache_lock:
                 cached = self.pdf_cache.get(key)
                 if cached is not None:
@@ -63,7 +63,7 @@ class Library:
         content = self.remote_pdfs.read(doc.owner_id, doc.storage_id)
         if len(content) != doc.size or sha256(content).hexdigest() != doc.content_hash:
             raise OSError("Stored PDF content did not match the uploaded document.")
-        if self.settings.vercel_preview:
+        if self.settings.hosted:
             with self.pdf_cache_lock:
                 old = self.pdf_cache.pop(key, b"")
                 self.pdf_cache_bytes -= len(old)
@@ -97,6 +97,9 @@ class Library:
         return doc
 
     def _check_constraints(self, db, owner, digest):
+        if self.settings.vercel_production:
+            from app.services.release_admission import require_approved_pdf
+            require_approved_pdf(db, digest)
         if db.scalar(select(Document.id).where(Document.owner_id == owner, Document.content_hash == digest)):
             raise DuplicateDocument("This PDF is already in your library.")
         if db.scalar(select(func.count()).select_from(Document).where(Document.owner_id == owner)) >= self.settings.max_documents:
@@ -216,6 +219,10 @@ class Library:
         docs = db.scalars(query.order_by(Document.id).with_for_update()).all()
         if wanted is not None and {doc.id for doc in docs} != wanted:
             raise KeyError("Document not found.")
+        if self.settings.vercel_production:
+            from app.services.release_admission import require_approved_pdf
+            for doc in docs:
+                require_approved_pdf(db, doc.content_hash)
         return [self._load_index(db, doc) for doc in docs]
 
     def _load_index(self, db, doc):

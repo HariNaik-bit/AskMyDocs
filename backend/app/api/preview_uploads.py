@@ -61,10 +61,16 @@ def issue_ticket(body: UploadRequest, request: Request, user: CurrentUser, db: D
         raise HTTPException(422, "Provide a valid PDF filename.")
     request.app.state.auth_limits.check((user.id, "upload-ticket"), 4)
     owner = user.id
+    if request.app.state.settings.vercel_production:
+        from app.services.release_admission import require_approved_pdf
+        require_approved_pdf(db, body.sha256)
     try:
         cleanup_ready_pdfs(db, remote, limit=2)
     except OSError:
         db.rollback()
+    if request.app.state.settings.vercel_production:
+        from app.services.release_storage import reserve_capacity
+        reserve_capacity(db, request.app.state.settings)
     now = utcnow()
     ticket = PreviewUpload(id=uuid4(), owner_id=owner, staging_id=uuid4(), filename=name,
                            size=body.size, digest=body.sha256, stage="waiting", expires_at=now + TICKET_LIFETIME)

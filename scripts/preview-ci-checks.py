@@ -164,7 +164,9 @@ try:
         db.add(DocumentChunk(document_id=legacy_id, page=1, position=0, text="Synthetic", vector=b"legacy-vector"))
         db.add(GeminiCallReservation(reserved_at=utcnow()))
     command.upgrade(cfg, "0006")
+    command.upgrade(cfg, "0007")
     command.check(cfg)
+    command.downgrade(cfg, "0006")
     with factories[0]() as db:
         assert db.scalar(text("SELECT version_num FROM alembic_version")) == "0006"
 
@@ -257,7 +259,9 @@ try:
         assert db.scalar(select(GeminiCallReservation.id)) is not None
         assert db.get(Document, ticket_id) is not None
     command.upgrade(cfg, "0006")
+    command.upgrade(cfg, "0007")
     command.check(cfg)
+    command.downgrade(cfg, "0006")
     print("PASS cleanup, active-lease rollback guard, 0006 to 0005 preservation, re-upgrade and no schema drift")
 finally:
     remote.close()

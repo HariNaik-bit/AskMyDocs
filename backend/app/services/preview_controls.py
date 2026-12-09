@@ -4,7 +4,7 @@ from hashlib import sha256
 from threading import local
 
 from fastapi import HTTPException
-from sqlalchemy import delete, func, select
+from sqlalchemy import MetaData, delete, func, insert, select
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.models import PreviewUsageEvent
@@ -13,22 +13,25 @@ DAY = timedelta(days=1)
 
 
 class SharedUsage:
-    def __init__(self, factory, category):
+    def __init__(self, factory, category, *, schema=None):
         self.factory = factory
         self.category = category
+        if schema not in (None, "askmydocs_preview_vercel"):
+            raise ValueError("Unapproved shared usage schema")
+        self.table = PreviewUsageEvent.__table__.to_metadata(MetaData(), schema=schema)
 
     def reserve(self, key, limit, *, cost=1, window=timedelta(minutes=1)):
         bucket = sha256(f"{self.category}:{key!r}".encode()).hexdigest()
         lock = int.from_bytes(bytes.fromhex(bucket[:16]), byteorder="big", signed=True)
-        event = PreviewUsageEvent
+        event = self.table
         with self.factory.begin() as db:
             db.execute(select(func.pg_advisory_xact_lock(lock)))
             now = db.scalar(select(func.clock_timestamp()))
-            db.execute(delete(event).where(event.bucket == bucket, event.seen_at <= now - window))
-            used = db.scalar(select(func.coalesce(func.sum(event.cost), 0)).where(event.bucket == bucket))
+            db.execute(delete(event).where(event.c.bucket == bucket, event.c.seen_at <= now - window))
+            used = db.scalar(select(func.coalesce(func.sum(event.c.cost), 0)).where(event.c.bucket == bucket))
             if used + cost > limit:
                 return False
-            db.add(event(bucket=bucket, seen_at=now, cost=cost))
+            db.execute(insert(event).values(bucket=bucket, seen_at=now, cost=cost))
         return True
 
     def check(self, key, limit):

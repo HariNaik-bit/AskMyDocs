@@ -28,6 +28,7 @@ COPY backend/app ./app
 COPY backend/migrations ./migrations
 COPY backend/alembic.ini .
 COPY --from=frontend /ui/dist /app/frontend
-ENV APP_ENV=production VERCEL_PREVIEW=true FAISS_CACHE_ENABLED=false PDF_STORAGE_BACKEND=supabase PDF_STORAGE_PATH=/tmp/askmydocs-pdf FAISS_STORAGE_PATH=/tmp/askmydocs-index
+ENV APP_ENV=production FAISS_CACHE_ENABLED=false PDF_STORAGE_BACKEND=supabase PDF_STORAGE_PATH=/tmp/askmydocs-pdf FAISS_STORAGE_PATH=/tmp/askmydocs-index
+ENV SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
 EXPOSE 8000
-CMD ["sh", "-c", "exec python -m uvicorn app.preview_server:app --host 0.0.0.0 --port \"$PORT\" --workers 1 --no-access-log"]
+CMD ["sh", "-c", "exec python -m uvicorn app.container_server:build_app --factory --host 0.0.0.0 --port \"$PORT\" --workers 1 --no-access-log"]

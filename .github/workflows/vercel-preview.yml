@@ -1,7 +1,7 @@
 name: Vercel Hobby preview CI
 on:
   push:
-    branches: ['codex/vercel-hobby-preview']
+    branches: ['codex/vercel-hobby-preview', 'codex/production-candidate']
   workflow_dispatch:
 permissions:
   contents: read
@@ -31,6 +31,7 @@ jobs:
       ASKMYDOCS_TEST_DATABASE_URL: postgresql://postgres:disposable_ci_password@127.0.0.1:5432/postgres
       ASKMYDOCS_POC_DB_PASSWORD: disposable_ci_password
       ASKMYDOCS_POC_DB_PORT: "5432"
+      ASKMYDOCS_DISPOSABLE_TEST: "1"
       RUN_REAL_EMBEDDINGS: "1"
       TESSDATA_PREFIX: /usr/share/tesseract-ocr/5/tessdata
     steps:
@@ -47,6 +48,24 @@ jobs:
       - run: python scripts/preview-ci-checks.py
       - run: python -m pytest --cov=app --cov-fail-under=80
         working-directory: backend
+
+      - name: Rehearse synthetic public schema backup and restore
+        run: |
+          service='${{ job.services.postgres.id }}'
+          docker exec "$service" psql -v ON_ERROR_STOP=1 -U postgres -c "CREATE TABLE public.ci_restore_probe (id integer PRIMARY KEY, vector bytea); INSERT INTO public.ci_restore_probe VALUES (1, decode('01020304', 'hex'));"
+          docker exec "$service" pg_dump -U postgres -Fc --schema=public postgres > /tmp/askmydocs-ci.dump
+          docker exec "$service" createdb -U postgres restore_ci
+          docker exec -i "$service" pg_restore --exit-on-error --no-owner --no-privileges -U postgres -d restore_ci < /tmp/askmydocs-ci.dump
+          test "$(docker exec "$service" psql -U postgres -d restore_ci -Atc "SELECT encode(vector,'hex') FROM public.ci_restore_probe WHERE id=1")" = 01020304
+          test "$(docker exec "$service" psql -U postgres -d restore_ci -Atc "SELECT version_num FROM public.alembic_version")" = 0007
+          test "$(docker exec "$service" psql -U postgres -d restore_ci -Atc "SELECT count(*) FROM pg_namespace WHERE nspname='askmydocs_preview_vercel'")" = 0
+          rm /tmp/askmydocs-ci.dump
+      - name: Audit backend dependencies
+        if: matrix.postgres == 17
+        run: |
+          python -m pip check
+          python -m pip install --target /tmp/askmydocs-audit pip-audit
+          PYTHONPATH=/tmp/askmydocs-audit python -m pip_audit --path "$(python -c 'import sysconfig; print(sysconfig.get_path("purelib"))')" --progress-spinner off
 
   frontend:
     runs-on: ubuntu-latest
@@ -67,6 +86,9 @@ jobs:
         env:
           VITE_DIRECT_SUPABASE_UPLOADS: "1"
 
+      - name: Audit frontend dependencies
+        run: npm audit --audit-level=high
+
   preview-container:
     runs-on: ubuntu-latest
     timeout-minutes: 35
@@ -79,11 +101,36 @@ jobs:
         run: |
           docker image inspect askmydocs-vercel-preview --format '{{.Size}}'
           docker run -d --name preview-smoke --memory 2g --memory-swap 2g --cpus 1 \
-            -p 127.0.0.1:8000:8000 -e APP_ENV=development -e VERCEL_PREVIEW=false \
-            -e PDF_STORAGE_BACKEND=local askmydocs-vercel-preview
+            -p 127.0.0.1:8000:8000 --entrypoint python \
+            -e APP_ENV=development -e PDF_STORAGE_BACKEND=local askmydocs-vercel-preview \
+            -m uvicorn app.preview_server:app --host 0.0.0.0 --port 8000
           curl -fsS --retry 24 --retry-all-errors --retry-delay 2 http://127.0.0.1:8000/health
           curl -fsS http://127.0.0.1:8000/ | grep -q '<div id="root">'
           docker exec preview-smoke python -c "from app.rag.index import SentenceEncoder; import faiss, shutil; assert shutil.which('tesseract'); v=SentenceEncoder('sentence-transformers/all-MiniLM-L6-v2', '1110a243fdf4706b3f48f1d95db1a4f5529b4d41').encode(['Synthetic preview']); assert v.shape == (1,384); assert faiss.IndexFlatIP(384).d == 384"
+      - name: Verify hosted container modes
+        run: |
+          for mode in preview production; do
+            schema=public
+            if [ "$mode" = preview ]; then schema=askmydocs_preview_vercel; fi
+            docker run -d --name "mode-$mode" --network none --memory 2g --memory-swap 2g --cpus 1 \
+              -e VERCEL=1 -e VERCEL_ENV="$mode" \
+              -e "DATABASE_URL=postgresql://probe:disposable@127.0.0.1:6543/probe?sslmode=verify-full&sslrootcert=system&channel_binding=require&options=-csearch_path%3D$schema" \
+              -e GEMINI_API_KEY=synthetic-ci-key -e JWT_SECRET_KEY=abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGH \
+              -e CRON_SECRET=ABCDEFGHIJKLMNOPQRSTUVWXYZ9876543210abcdefgh \
+              -e SUPABASE_STORAGE_URL=https://lgimxeorcsofqoufbjdu.supabase.co \
+              -e SUPABASE_STORAGE_BUCKET=private-pdfs -e SUPABASE_STORAGE_KEY=sb_secret_synthetic_ci \
+              -e REFRESH_COOKIE_SECURE=true -e 'CORS_ORIGINS=["https://demo.example.invalid"]' \
+              -e 'TRUSTED_HOSTS=["demo.example.invalid"]' askmydocs-vercel-preview
+            docker exec "mode-$mode" sh -c 'test "$SSL_CERT_FILE" = /etc/ssl/certs/ca-certificates.crt && test -r "$SSL_CERT_FILE" && test -s "$SSL_CERT_FILE"'
+            docker exec "mode-$mode" python -c 'import time,httpx; c=httpx.Client(base_url="http://127.0.0.1:8000",headers={"Host":"demo.example.invalid"}); exec("for i in range(40):\n try:\n  r=c.get(\"/health\"); break\n except httpx.ConnectError: time.sleep(1)"); assert r.status_code==200; assert c.get("/ready",timeout=25).status_code==503; print("Health passed and readiness failed closed")'
+            docker stats --no-stream "mode-$mode"
+            docker rm -f "mode-$mode"
+          done
+          status=0
+          timeout 40 docker run --rm --network none --memory 2g --cpus 1 \
+            -e VERCEL=1 -e VERCEL_ENV=production askmydocs-vercel-preview >/tmp/invalid-config.log 2>&1 || status=$?
+          test "$status" -eq 1
+          grep -q 'requires production security' /tmp/invalid-config.log
       - if: always()
         run: |
           docker logs preview-smoke || true

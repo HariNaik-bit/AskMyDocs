@@ -5,6 +5,8 @@ from uuid import UUID
 
 import httpx
 
+from app.services.readiness import Category, ReadinessFailure, bucket_failure_category
+
 
 class SupabasePDFStorage:
     def __init__(self, origin: str, bucket: str, server_key: str, *, max_bytes: int,
@@ -40,14 +42,24 @@ class SupabasePDFStorage:
     def close(self):
         self._client.close()
 
-    def require_private_bucket(self):
-        metadata = self._request("GET", f"bucket/{self.bucket}")
+    def require_private_bucket(self, *, require_pdf_limits=False):
+        try:
+            metadata = self._client.get(f"bucket/{self.bucket}")
+            metadata.raise_for_status()
+        except httpx.HTTPError as error:
+            raise ReadinessFailure(bucket_failure_category(error),
+                                   "Private PDF storage is temporarily unavailable.") from None
         try:
             payload = metadata.json()
         except ValueError:
-            raise OSError("Unable to verify document storage privacy.") from None
-        if not isinstance(payload, dict) or payload.get("public") is not False:
-            raise OSError("The document storage bucket must be private.")
+            raise ReadinessFailure(Category.BUCKET_METADATA, "Unable to verify document storage privacy.") from None
+        if not isinstance(payload, dict) or not isinstance(payload.get("public"), bool):
+            raise ReadinessFailure(Category.BUCKET_METADATA, "The document storage bucket must be private.")
+        if require_pdf_limits and (payload.get("allowed_mime_types") != ["application/pdf"]
+                                   or payload.get("file_size_limit") != 11534336):
+            raise ReadinessFailure(Category.BUCKET_METADATA, "Private PDF bucket limits are incorrect.")
+        if payload["public"]:
+            raise ReadinessFailure(Category.BUCKET_PUBLIC, "The document storage bucket must be private.")
 
     def write(self, owner: UUID, item: UUID, content: bytes):
         if len(content) > self.max_bytes:

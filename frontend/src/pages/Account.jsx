@@ -1,5 +1,6 @@
 import { Eye, EyeOff, Files, ScanText, FileSearch, Quote } from 'lucide-react'
 import { useState } from 'react'
+import { Declarations, declarationsPayload, useRelease } from '../ReleaseAccess'
 import { authRequest, changePassword, login, logout, request } from '../services/api'
 
 export function Link({ to, navigate, children, ...props }) {
@@ -46,12 +47,13 @@ function PasswordField({ name, label, autocomplete, minimum }) {
 }
 
 export function AuthForm({ register, navigate, protectedRoute }) {
+  const restricted = useRelease()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   async function submit(event) {
     event.preventDefault()
     if (busy) return
-    const payload = Object.fromEntries(new FormData(event.currentTarget))
+    const payload = restricted && register ? declarationsPayload(event.currentTarget) : Object.fromEntries(new FormData(event.currentTarget))
     setBusy(true)
     setError('')
     try {
@@ -79,8 +81,9 @@ export function AuthForm({ register, navigate, protectedRoute }) {
         <PasswordField name="confirm_password" label="Confirm password" autocomplete="new-password" minimum={12} />
         <p className="muted field-note">Use at least 12 characters with uppercase and lowercase letters and a digit.</p>
       </>}
+      {register && restricted && <Declarations />}
       {error && <p className="inline-error" role="alert">{error}</p>}
-      <button type="submit" className="button primary" disabled={busy}>{busy ? 'Please wait…' : register ? 'Create account' : 'Sign in'}</button>
+      <button type="submit" className="button primary" disabled={busy}>{busy ? 'Please waitÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â¦' : register ? 'Create account' : 'Sign in'}</button>
       <Link to={register ? '/login' : '/register'} navigate={navigate}>{register ? 'Already have an account? Sign in' : 'Create an account'}</Link>
     </form>
   </main>

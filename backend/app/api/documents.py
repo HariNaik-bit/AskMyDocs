@@ -30,6 +30,8 @@ def list_documents(request: Request, user: CurrentUser, db: Db):
              }}})
 async def upload(request: Request, user: CurrentUser, db: Db,
                  filename: Annotated[str, Query(min_length=5, max_length=255)], upload_id: UUID | None = None):
+    if request.app.state.settings.vercel_production:
+        raise HTTPException(409, "Use the signed direct upload workflow for this demonstration.")
     slots = request.app.state.upload_slots
     if not slots.acquire(blocking=False):
         raise HTTPException(429, "PDF processing is busy. Try again shortly.", headers={"Retry-After": "5"})
