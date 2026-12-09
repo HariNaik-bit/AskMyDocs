@@ -135,3 +135,26 @@ def test_generated_production_host_requires_explicit_mode(monkeypatch):
     monkeypatch.setenv("VERCEL_URL","synthetic-demo.vercel.app")
     assert deployment_health_host() is None
     assert deployment_health_host(production=True)=="synthetic-demo.vercel.app"
+
+
+def test_production_quota_grants_are_limited(factory):
+    from sqlalchemy.exc import ProgrammingError
+    from sqlalchemy.orm import Session
+    from app.services.gemini_budget import GeminiBudget
+
+    with factory.begin() as db:
+        db.execute(text("CREATE ROLE ci_release_quota NOLOGIN"))
+        db.execute(text("GRANT USAGE ON SCHEMA askmydocs_preview_vercel TO ci_release_quota"))
+        db.execute(text("GRANT SELECT, INSERT, DELETE ON askmydocs_preview_vercel.gemini_call_reservations TO ci_release_quota"))
+    engine = factory.kw["bind"]
+    with engine.connect() as connection:
+        connection.execute(text("SET ROLE ci_release_quota"))
+        connection.commit()
+        from sqlalchemy.orm import sessionmaker
+        GeminiBudget(sessionmaker(connection), per_minute=2, per_day=10,
+                     schema="askmydocs_preview_vercel").reserve()
+        with pytest.raises(ProgrammingError):
+            connection.execute(text("SELECT id FROM askmydocs_preview_vercel.users LIMIT 1"))
+        connection.rollback()
+        connection.execute(text("RESET ROLE"))
+        connection.commit()
