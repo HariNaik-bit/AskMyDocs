@@ -50,10 +50,13 @@ jobs:
       - name: Full native backend tests
         run: |
           set +e
+          set -o pipefail
           python -m pytest --cov=app --cov-fail-under=80 --tb=short | tee /tmp/askmydocs-pytest.txt
           status=$?
           summary="$(grep -E 'TOTAL| passed| failed|ERROR ' /tmp/askmydocs-pytest.txt | tail -12 | tr '\n' ' ')"
           echo "::notice::Backend $summary"
+          coverage="$(grep -E '^TOTAL[[:space:]]' /tmp/askmydocs-pytest.txt | tail -1)"
+          echo "::notice::Coverage $coverage"
           exit "$status"
         working-directory: backend
 
