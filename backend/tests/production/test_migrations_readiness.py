@@ -16,7 +16,7 @@ from app.models import User, Document, DocumentChunk, ReleaseConsent, utcnow
 from app.services import readiness
 from app.services.object_storage import SupabasePDFStorage
 from app.core.preview_health_host import deployment_health_host
-from test_release import production_config
+from .test_release import production_config
 
 
 def migration_config(factory):
