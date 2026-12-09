@@ -5,6 +5,7 @@
 !migrations/**
 !alembic.ini
 !requirements.txt
+!requirements-bootstrap.txt
 !docker-entrypoint.sh
 **/__pycache__
 **/*.pyc
