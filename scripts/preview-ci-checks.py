@@ -171,7 +171,7 @@ try:
         assert db.scalar(text("SELECT version_num FROM alembic_version")) == "0006"
 
     secret = token_urlsafe(48)
-    settings = SimpleNamespace(access_token_expire_minutes=10, jwt_algorithm="HS256")
+    settings = SimpleNamespace(access_token_expire_minutes=10, jwt_algorithm="HS256", vercel_production=False)
     headers = claims(factories[0], owner, secret, settings)
     other_headers = claims(factories[1], other, secret, settings)
     clients = []
