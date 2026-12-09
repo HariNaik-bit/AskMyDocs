@@ -10,7 +10,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && mkdir -p /data/pdf /data/faiss /opt/model-cache \
     && chown -R 10001:10001 /data /opt/model-cache
 COPY requirements.txt .
-RUN pip install --index-url https://download.pytorch.org/whl/cpu 'torch==2.15.0' \
+COPY requirements-bootstrap.txt .
+RUN python -m pip install --upgrade -r requirements-bootstrap.txt \
+    && python -m pip install --index-url https://download.pytorch.org/whl/cpu 'torch==2.15.0+cpu' \
     && pip install -r requirements.txt && pip check
 USER 10001:10001
 ARG MODEL_REVISION=1110a243fdf4706b3f48f1d95db1a4f5529b4d41

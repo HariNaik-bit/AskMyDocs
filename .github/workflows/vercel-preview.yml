@@ -42,7 +42,10 @@ jobs:
         with:
           python-version: '3.12'
       - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr tesseract-ocr-eng
-      - run: python -m pip install --index-url https://download.pytorch.org/whl/cpu 'torch==2.15.0'
+      - name: Install patched pip and record the official CPU wheel
+        run: |
+          python -m pip install --upgrade -r backend/requirements-bootstrap.txt
+          python -m pip install --report /tmp/askmydocs-torch-install.json --index-url https://download.pytorch.org/whl/cpu 'torch==2.15.0+cpu'
       - run: python -m pip install -r backend/requirements-dev.txt
       - run: mkdir -p .tools && ln -s "$TESSDATA_PREFIX" .tools/tessdata
       - name: Verify existing Preview upload and rollback fixtures
@@ -72,12 +75,26 @@ jobs:
           test "$(docker exec "$service" psql -U postgres -d restore_ci -Atc "SELECT version_num FROM public.alembic_version")" = 0007
           test "$(docker exec "$service" psql -U postgres -d restore_ci -Atc "SELECT count(*) FROM pg_namespace WHERE nspname='askmydocs_preview_vercel'")" = 0
           rm /tmp/askmydocs-ci.dump
-      - name: Audit backend dependencies
+      - name: Audit installed Linux dependencies
         if: matrix.postgres == 17
         run: |
+          python -m venv /tmp/askmydocs-audit
+          /tmp/askmydocs-audit/bin/python -m pip install pip-audit
           python -m pip check
-          python -m pip install --target /tmp/askmydocs-audit pip-audit
-          PYTHONPATH=/tmp/askmydocs-audit python -m pip_audit --path "$(python -c 'import sysconfig; print(sysconfig.get_path("purelib"))')" --progress-spinner off
+          python scripts/audit-python.py --audit-python /tmp/askmydocs-audit/bin/python --torch-report /tmp/askmydocs-torch-install.json --output audit-results/patched.json
+      - name: Reproduce the earlier vulnerable versions in the disposable runner
+        if: matrix.postgres == 17
+        run: |
+          python -m pip install --no-deps filelock==4.2.4 pip==25.0.1
+          python scripts/audit-python.py --baseline --audit-python /tmp/askmydocs-audit/bin/python --torch-report /tmp/askmydocs-torch-install.json --output audit-results/baseline.json
+      - name: Publish sanitized audit receipts
+        if: always() && matrix.postgres == 17
+        uses: actions/upload-artifact@v4
+        with:
+          name: askmydocs-python-security-audit
+          path: audit-results/*.json
+          retention-days: 1
+          if-no-files-found: error
 
   frontend:
     runs-on: ubuntu-latest
