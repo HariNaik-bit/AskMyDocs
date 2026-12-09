@@ -107,7 +107,8 @@ jobs:
       - run: docker build -f Dockerfile.vercel -t askmydocs-vercel-preview .
       - name: Start and verify the preview image
         run: |
-          docker image inspect askmydocs-vercel-preview --format '{{.Size}}'
+          size="$(docker image inspect askmydocs-vercel-preview --format '{{.Size}}')"
+          echo "::notice::Candidate image size: $size bytes"
           docker run -d --name preview-smoke --memory 2g --memory-swap 2g --cpus 1 \
             -p 127.0.0.1:8000:8000 --entrypoint python \
             -e APP_ENV=development -e PDF_STORAGE_BACKEND=local askmydocs-vercel-preview \
@@ -138,7 +139,10 @@ jobs:
           done
           status=0
           timeout 40 docker run --rm --network none --memory 2g --cpus 1 \
-            -e VERCEL=1 -e VERCEL_ENV=production askmydocs-vercel-preview >/tmp/invalid-config.log 2>&1 || status=$?
+            -e VERCEL=1 -e VERCEL_ENV=production \
+            -e SUPABASE_STORAGE_URL=https://lgimxeorcsofqoufbjdu.supabase.co \
+            -e SUPABASE_STORAGE_BUCKET=private-pdfs -e SUPABASE_STORAGE_KEY=sb_secret_synthetic_ci \
+            askmydocs-vercel-preview >/tmp/invalid-config.log 2>&1 || status=$?
           if [ "$status" -eq 0 ] || [ "$status" -eq 124 ]; then echo "::error::Missing configuration did not stop the container"; exit 1; fi
           grep -q 'requires production security' /tmp/invalid-config.log || { echo '::error::Missing configuration did not produce the expected validation error'; cat /tmp/invalid-config.log; exit 1; }
       - if: always()
