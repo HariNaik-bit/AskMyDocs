@@ -231,7 +231,10 @@ def test_tls_and_schema_settings(old,new):
 
 @pytest.mark.parametrize("mode",["preview","production"])
 def test_entrypoint_selects_mode(monkeypatch,mode):
-    for name in ("VERCEL_PREVIEW","VERCEL_PRODUCTION"): monkeypatch.delenv(name,raising=False)
+    for name in ("VERCEL_PREVIEW", "VERCEL_PRODUCTION"):
+        # Register the original value even if the variable was absent.
+        monkeypatch.setenv(name, "")
+        monkeypatch.delenv(name)
     monkeypatch.setenv("VERCEL","1");monkeypatch.setenv("VERCEL_ENV",mode)
     configure_environment()
     assert os.environ["VERCEL_PRODUCTION"]==str(mode=="production").lower()
